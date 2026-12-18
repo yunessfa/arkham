@@ -68,7 +68,7 @@ export function ThemeSwitch({ compact = false }: { compact?: boolean }) {
 const links: [string, string][] = [
   ["/products", "فروشگاه"],
   ["/honey-finder", "عسل‌یاب"],
-  ["/pages/story", "داستان ارکام"],
+  ["/pages/story", "داستان آرکام"],
   ["/journal", "مجله"],
   ["/contact", "تماس با ما"],
 ];
@@ -97,12 +97,11 @@ export function SiteHeader({ brand, session, cart, socials = [] }: { brand: Reac
         <button className="icon-button header-menu" aria-expanded={open} aria-controls="site-drawer" aria-label="باز کردن فهرست" onClick={() => setOpen(true)}>
           <Icon name="menu" />
         </button>
-        <Link className="wordmark site-logo" to="/" aria-label="خانه ارکام">{brand}</Link>
+        <Link className="wordmark site-logo" to="/" aria-label="خانه آرکام">{brand}</Link>
         <nav className="site-nav" aria-label="ناوبری اصلی">
           {links.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
         </nav>
         <div className="site-actions">
-          <ThemeSwitch compact />
           {session?.user?.is_staff && <Link to="/manage" className="manage-shortcut desktop-only">مدیریت</Link>}
           <Link className="icon-button desktop-only" to={account} aria-label={session?.authenticated ? "حساب من" : "ورود"}><Icon name="user" /></Link>
           <Link className={"icon-button cart-button" + (bump ? " is-bumping" : "")} to="/cart" aria-label={"سبد خرید، " + fa(count) + " کالا"} data-cart-target>
@@ -116,7 +115,7 @@ export function SiteHeader({ brand, session, cart, socials = [] }: { brand: Reac
         <button className="drawer-backdrop" tabIndex={-1} aria-label="بستن فهرست" onClick={() => setOpen(false)} />
         <div className="drawer" id="site-drawer" ref={drawer} role="dialog" aria-modal="true" aria-label="فهرست سایت">
           <div className="drawer-top">
-            <span className="drawer-kicker" dir="ltr">ARKHAM · HONEY ATELIER</span>
+            <span className="drawer-kicker">آرکام</span>
             <button className="icon-button" aria-label="بستن فهرست" onClick={() => setOpen(false)}><Icon name="close" /></button>
           </div>
           <nav className="drawer-links" aria-label="فهرست اصلی">
@@ -128,7 +127,6 @@ export function SiteHeader({ brand, session, cart, socials = [] }: { brand: Reac
             {session?.user?.is_staff && <Link to="/manage">پنل مدیریت</Link>}
             <Link to="/track">پیگیری سفارش</Link>
             <Link to="/pages/faq">پرسش‌های متداول</Link>
-            <div className="drawer-theme"><span>حال‌وهوای سایت</span><ThemeSwitch /></div>
             {socials.filter((s: any) => typeof s?.url === "string" && s.url.startsWith("https://")).map((s: any) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.label} ↗</a>)}
           </div>
         </div>
@@ -216,8 +214,8 @@ export function useBootHandoff(ready: boolean) {
   useEffect(() => {
     const boot = document.getElementById("boot");
     if (!boot) return;
-    const finish = () => { boot.classList.add("is-done"); setTimeout(() => boot.remove(), 650); };
-    if (ready) { const started = Number(boot.dataset.start || 0), wait = Math.max(0, 700 - (performance.now() - started)); const t = setTimeout(finish, wait); return () => clearTimeout(t); }
+    const finish = () => { boot.classList.add("is-done"); setTimeout(() => boot.remove(), 400); };
+    if (ready) { const started = Number(boot.dataset.start || 0), wait = Math.max(0, 450 - (performance.now() - started)); const t = setTimeout(finish, wait); return () => clearTimeout(t); }
     const fallback = setTimeout(finish, 4000);
     return () => clearTimeout(fallback);
   }, [ready]);
@@ -235,9 +233,10 @@ export function ThemeChooser() {
   );
 }
 
-const facts = ["حدود ۲ میلیون گل برای نیم کیلو عسل", "هر زنبور در تمام عمرش حدود ۱/۱۲ قاشق چای‌خوری عسل می‌سازد", "شکرک‌زدن عسل طبیعی است، نه نشانهٔ تقلب", "شش‌ضلعی؛ بیشترین فضا با کمترین موم", "عسل را در آب ولرم روان کنید، نه داغ"];
+const FACTS = ["حدود ۲ میلیون گل برای نیم کیلو عسل", "هر زنبور در تمام عمرش حدود ۱/۱۲ قاشق چای‌خوری عسل می‌سازد", "شکرک‌زدن عسل طبیعی است، نه نشانهٔ تقلب", "شش‌ضلعی؛ بیشترین فضا با کمترین موم", "عسل را در آب ولرم روان کنید، نه داغ"];
 /** Endless facts ticker that leads into the story page. */
-export function HoneyTicker({ mark }: { mark: ReactNode }) {
+export function HoneyTicker({ mark, items }: { mark: ReactNode; items?: string[] }) {
+  const facts = items || FACTS;
   const list = [...facts, ...facts];
   return (
     <div className="honey-ticker" aria-label="دانستنی‌های عسل">

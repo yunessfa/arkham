@@ -6,6 +6,7 @@ import { CRYSTAL_LABEL, needLabel, purposeLabel, type HoneyProfile } from "./hon
 import beeFlower from "../design/assets/bee-small.webp";
 import meadow from "../design/assets/meadow-small.webp";
 import beeComb from "./assets/bee-comb.webp";
+import { MascotBee } from "../mascot/Mascot";
 
 function Meter({ label, value, max = 5, note }: { label: string; value: number; max?: number; note: string }) {
   return (
@@ -33,6 +34,7 @@ export function HoneyProfilePanel({ h }: { h: HoneyProfile }) {
   const crystal = h.crystal === "fast" ? 3 : h.crystal === "medium" ? 2 : 1;
   return (
     <section className="honey-profile" aria-label="شناسنامهٔ طعم">
+      <MascotBee pose="taste" size={96} className="hp-bee" decorative />
       <div className="hp-color" style={{ "--a": h.hex[0], "--b": h.hex[1] } as any}>
         <span className="hp-drop" aria-hidden="true" />
         <div><small>رنگ عسل</small><strong>{h.color}</strong><span>طبع {h.temper}</span></div>
@@ -67,7 +69,7 @@ export function FlowerStory({ h, name }: { h: HoneyProfile; name: string }) {
       <div className="fs-grid">
         <FlowerScene h={h} label={name} />
         <div className="fs-copy">
-          <span className="fs-kicker" dir="ltr">{h.latin || "THE FLOWER"}</span>
+          {h.latin && <span className="fs-kicker" dir="ltr">{h.latin}</span>}
           <h2 id="flower-story-title">زنبورها روی گل {h.flower}</h2>
           <p>{h.plant}</p>
           <dl className="fs-facts">
@@ -87,7 +89,7 @@ export function FlowerStory({ h, name }: { h: HoneyProfile; name: string }) {
           </li>
         ))}
       </ol>
-      <p className="fs-finder">نمی‌دانید کدام عسل مناسب شماست؟ <Link to="/honey-finder">عسل‌یاب ارکام را امتحان کنید <Icon name="arrow" size={16} /></Link></p>
+      <p className="fs-finder">نمی‌دانید کدام عسل مناسب شماست؟ <Link to="/honey-finder">عسل‌یاب آرکام را امتحان کنید <Icon name="arrow" size={16} /></Link></p>
     </section>
   );
 }

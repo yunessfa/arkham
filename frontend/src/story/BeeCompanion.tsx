@@ -1,6 +1,6 @@
 import {useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
-import {BeeMark} from './Bee';
+import {poseSrc} from '../mascot/Mascot';
 import {advanceFlight,flightLane,landingCurve,type FlightState,type Point} from './beeMotion';
 import {beeTarget} from '../design/registry';
 const shortest=(d:number)=>((d+540)%360)-180;
@@ -10,7 +10,7 @@ export default function BeeCompanion({enabled=true}:{enabled?:boolean}){
  useEffect(()=>{
   const bee=ref.current;if(!bee)return;
   const preference=matchMedia('(prefers-reduced-motion:reduce)');
-  let frame=0,stopped=false,lastTime=0,lastScrollTime=-1000,lastY=scrollY,velocity=0,lastInput=performance.now(),angle=0,landStart=0,origin:Point|null=null,destination:Point|null=null,landingHeading:HTMLElement|null=null;
+  let flip=1,frame=0,stopped=false,lastTime=0,lastScrollTime=-1000,lastY=scrollY,velocity=0,lastInput=performance.now(),angle=0,landStart=0,origin:Point|null=null,destination:Point|null=null,landingHeading:HTMLElement|null=null;
   let state=memory.current,wasVisible=false;
   function schedule(){if(!frame&&!stopped)frame=requestAnimationFrame(tick)}
   function pickHeading(){
@@ -43,14 +43,13 @@ export default function BeeCompanion({enabled=true}:{enabled?:boolean}){
    if(settled){state={...target,vx:0,vy:0};memory.current=state;mode=destination?'perched':'hovering';}
    // The bee faces where it flies (head-up artwork: 0deg = up). Slow drift keeps it upright;
    // perched it turns slightly toward the title it sits beside.
-   const speed=Math.hypot(state.vx,state.vy);
-   const travel=Math.atan2(state.vx,-state.vy)*180/Math.PI;
-   const blend=Math.min(1,Math.max(0,(speed-25)/140));
-   const rest=mode==='perched'||mode==='settling'?-18:0;
-   let desiredAngle=rest+shortest(travel-rest)*blend*.85;
-   desiredAngle=Math.max(-150,Math.min(150,desiredAngle));
+   // The mascot is drawn side-on facing right: it never spins, it leans into the
+   // flight a little and turns to face the way it is going.
+   const rest=0;
+   if(Math.abs(state.vx)>18)flip=state.vx<0?-1:1;
+   let desiredAngle=Math.max(-14,Math.min(14,state.vx*.035+state.vy*.02));
    angle+=shortest(desiredAngle-angle)*(1-Math.exp(-dt*7));
-   bee.style.transform=`translate3d(${state.x}px,${state.y}px,0)`;bee.style.setProperty('--bee-angle',angle+'deg');bee.dataset.mode=mode;bee.dataset.x=state.x.toFixed(1);bee.dataset.y=state.y.toFixed(1);bee.dataset.anchor=destination&&landingHeading?'heading':'lane';
+   bee.style.transform=`translate3d(${state.x}px,${state.y}px,0)`;bee.style.setProperty('--bee-angle',angle+'deg');bee.style.setProperty('--bee-flip',String(flip));bee.dataset.mode=mode;bee.dataset.x=state.x.toFixed(1);bee.dataset.y=state.y.toFixed(1);bee.dataset.anchor=destination&&landingHeading?'heading':'lane';
    // Position is written before showing; never starts from (0,0) or resets on product fetch.
    bee.hidden=false;if(!wasVisible){bee.dataset.visible='true';wasVisible=true;}
    if(!settled||moving||Math.abs(shortest(rest-angle))>.15)schedule();
@@ -61,5 +60,5 @@ export default function BeeCompanion({enabled=true}:{enabled?:boolean}){
   document.fonts.ready.then(()=>{if(!stopped)resize()});schedule();
   return()=>{stopped=true;layoutObserver.disconnect();cancelAnimationFrame(frame);removeEventListener('scroll',scroll);removeEventListener('resize',resize);document.removeEventListener('visibilitychange',visibility);preference.removeEventListener('change',resize)};
  },[enabled]);
- return createPortal(<div ref={ref} className="bee-companion-v7" aria-hidden="true" hidden><div className="bee-rot"><div className="bee-bob"><BeeMark/></div></div><span className="bee-shadow"/></div>,document.body);
+ return createPortal(<div ref={ref} className="bee-companion-v7" aria-hidden="true" hidden><div className="bee-rot"><div className="bee-bob"><img className="companion-mascot" src={poseSrc.loading} alt=""/></div></div><span className="bee-shadow"/></div>,document.body);
 }

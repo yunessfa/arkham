@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, fa, money, rows } from "../api";
+import { api, fa, faNum, money, rows } from "../api";
+import { COMMON_TEXTS, usePageTexts } from "../v9/pageTexts";
 import { useApp, useData } from "../appContext";
 import { BrandedFallback, HexMark } from "../components/Atelier";
 import { Icon } from "./icons";
+import { MascotBee } from "../mascot/Mascot";
 import { HoneyLoader, QtyStepper, weightLabel } from "./Shop";
 
 const toLatin = (s: string) => s.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") ? n : "/account");
+// Never send a freshly logged-in user back to the login page itself (that looked like "login does nothing").
+const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") && !/^\/login(\/|\?|$)/.test(n) ? n : "/account");
 
 /* ------------------------------------------------------------------ login */
 export function PhoneLogin({ onDone, onCreated, compact = false }: { onDone: () => void; onCreated?: () => void; compact?: boolean }) {
@@ -16,16 +19,32 @@ export function PhoneLogin({ onDone, onCreated, compact = false }: { onDone: () 
   const [phone, setPhone] = useState(""), [code, setCode] = useState(""), [name, setName] = useState("");
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false), [wait, setWait] = useState(0), [debug, setDebug] = useState("");
   const codeRef = useRef<HTMLInputElement>(null);
+  // Chrome on Android can read the code from the SMS (after the visitor allows it) when its last line is "@arkam.shop #12345".
+  // iPhone uses autoComplete="one-time-code" on the input instead. Browsers without either just keep manual entry.
+  const [smsCode, setSmsCode] = useState("");
+  const otpWait = useRef<AbortController | null>(null);
+  function stopOtp() { otpWait.current?.abort(); otpWait.current = null; }
+  function listenForOtp() {
+    stopOtp(); setSmsCode("");
+    if (!("OTPCredential" in window) || !navigator.credentials) return;
+    const ctl = new AbortController();
+    otpWait.current = ctl;
+    navigator.credentials.get({ otp: { transport: ["sms"] }, signal: ctl.signal } as CredentialRequestOptions)
+      .then((c: any) => { const v = toLatin(String(c?.code || "")).replace(/\D/g, ""); if (!ctl.signal.aborted && v.length === 5) setSmsCode(v); })
+      .catch(() => {}); // declined, timed out or cancelled: the visitor types the code
+  }
+  useEffect(() => stopOtp, []);
+  useEffect(() => { if (smsCode && step === "code" && !busy) { setSmsCode(""); setCode(smsCode); verify(smsCode); } }, [smsCode, step, busy]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   useEffect(() => { if (step === "code") codeRef.current?.focus(); }, [step]);
   async function requestCode() {
-    setErr(""); setBusy(true);
+    setErr(""); setBusy(true); listenForOtp(); // start before the SMS is sent, so a fast SMS is not missed
     try { const d = await api("accounts/phone/code/", "POST", { phone: toLatin(phone) }); setPhone(d.phone); setWait(d.resend_after || 60); setDebug(d.debug_code || ""); setCode(""); setStep("code"); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e: any) { stopOtp(); setErr(e.message); } finally { setBusy(false); }
   }
   async function verify(value = code) {
     if (busy) return;
-    setErr(""); setBusy(true);
+    stopOtp(); setErr(""); setBusy(true);
     try { const d = await api("accounts/phone/verify/", "POST", { phone, code: toLatin(value) }); await refresh(); if ((d.created || d.needs_name) && onCreated) onCreated(); else if (d.needs_name) setStep("name"); else onDone(); }
     catch (e: any) { setErr(e.message); setCode(""); } finally { setBusy(false); }
   }
@@ -44,7 +63,7 @@ export function PhoneLogin({ onDone, onCreated, compact = false }: { onDone: () 
       )}
       {step === "code" && (
         <form onSubmit={(e) => { e.preventDefault(); verify(); }}>
-          <p className="otp-sent">کد ۵ رقمی به <b dir="ltr">{phone}</b> پیامک شد. <button type="button" className="text-button" onClick={() => setStep("phone")}>ویرایش شماره</button></p>
+          <p className="otp-sent">کد ۵ رقمی به <b dir="ltr">{phone}</b> پیامک شد. <button type="button" className="text-button" onClick={() => { stopOtp(); setStep("phone"); }}>ویرایش شماره</button></p>
           {debug && <p className="notice small">محیط آزمایشی — کد: <b dir="ltr">{debug}</b></p>}
           <div className="otp-boxes" onClick={() => codeRef.current?.focus()}>
             <input ref={codeRef} className="otp-input" value={code} onChange={(e) => { const v = toLatin(e.target.value).replace(/\D/g, "").slice(0, 5); setCode(v); if (v.length === 5) verify(v); }} inputMode="numeric" autoComplete="one-time-code" aria-label="کد تأیید" dir="ltr" maxLength={5} />
@@ -68,8 +87,9 @@ export function PhoneLogin({ onDone, onCreated, compact = false }: { onDone: () 
 }
 
 function PasswordLogin({ onDone, onCreated, startRegister = false }: { onDone: () => void; onCreated?: () => void; startRegister?: boolean }) {
-  const { refresh } = useApp();
-  const [register, setRegister] = useState(startRegister), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false);
+  const { refresh, session } = useApp();
+  const canRegister = !session?.phone_login; // with SMS login on, new accounts are made with a code (it proves who owns the number)
+  const [register, setRegister] = useState(startRegister && canRegister), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false);
   return (
     <form className="password-login" key={String(register)} onSubmit={async (e) => {
       e.preventDefault(); setErr(""); setBusy(true);
@@ -96,7 +116,7 @@ function PasswordLogin({ onDone, onCreated, startRegister = false }: { onDone: (
       </label>
       {register && <p className="muted small">حداقل ۱۲ نویسه؛ رمز متداول یا تمام‌عددی پذیرفته نمی‌شود. بعد از ساخت حساب، در دو دقیقه سلیقه و آدرستان را ثبت می‌کنید.</p>}
       <button className="gold wide" disabled={busy}>{busy ? "…" : register ? "ساخت حساب" : "ورود"}</button>
-      <button type="button" className="text-button" onClick={() => setRegister(!register)}>{register ? "حساب دارید؟ ورود" : "حساب ندارید؟ ثبت‌نام"}</button>
+      {canRegister && <button type="button" className="text-button" onClick={() => setRegister(!register)}>{register ? "حساب دارید؟ ورود" : "حساب ندارید؟ ثبت‌نام"}</button>}
       {err && <p className="error" role="alert">{err}</p>}
     </form>
   );
@@ -121,6 +141,7 @@ export function LoginPanel({ onDone, onCreated, compact = false, startRegister =
 }
 
 export function LoginPage() {
+  const T = usePageTexts("page-common", COMMON_TEXTS);
   const nav = useNavigate(), [params] = useSearchParams();
   const { session } = useApp();
   const next = safeNext(params.get("next"));
@@ -130,9 +151,8 @@ export function LoginPage() {
     <main className="page wrap auth-page">
       <div className="auth-card">
         <span className="auth-hex" aria-hidden="true"><HexMark /></span>
-        <span className="auth-kicker" dir="ltr">WELCOME TO THE HIVE</span>
-        <h1 tabIndex={-1}>ورود یا ثبت‌نام</h1>
-        <p className="muted">برای ثبت سفارش، پیگیری، ذخیرهٔ سلیقه و پیشنهادهای مخصوص شما.</p>
+        <h1 tabIndex={-1}>{T.login_title}</h1>
+        <p className="muted">{T.login_text}</p>
         <LoginPanel startRegister={params.get("join") === "1"} onDone={() => nav(next, { replace: true })} onCreated={() => { setJoining(true); nav("/welcome?next=" + encodeURIComponent(next), { replace: true }); }} />
       </div>
     </main>
@@ -141,6 +161,7 @@ export function LoginPage() {
 
 /* ------------------------------------------------------------------- cart */
 export function CartPage() {
+  const T = usePageTexts("page-common", COMMON_TEXTS);
   const { cart, refreshCart, run } = useApp();
   const [pending, setPending] = useState<number | null>(null);
   async function setQty(variant: number, quantity: number) {
@@ -152,12 +173,12 @@ export function CartPage() {
   const count = items.reduce((s: number, i: any) => s + i.quantity, 0);
   return (
     <main className="page wrap cart-page">
-      <header className="flow-head"><h1 tabIndex={-1}>سبد خرید</h1>{count > 0 && <span>{fa(count)} کالا</span>}</header>
+      <header className="flow-head"><h1 tabIndex={-1} className="mascot-inline-head">{count > 0 && <MascotBee pose="cart" size={84} decorative />}سبد خرید</h1>{count > 0 && <span>{fa(count)} کالا</span>}</header>
       {!cart ? <HoneyLoader label="در حال دریافت سبد…" /> : !items.length ? (
         <div className="shop-empty">
-          <span aria-hidden="true"><Icon name="bag" size={42} /></span>
-          <h2>سبد شما هنوز خالی است</h2>
-          <p>یک شیشه عسل، شروع خوبی برای هر صبح است.</p>
+          <MascotBee pose="emptyCart" size={190} decorative />
+          <h2>{T.cart_empty_title}</h2>
+          <p>{T.cart_empty_text}</p>
           <Link className="button gold" to="/products">رفتن به فروشگاه</Link>
         </div>
       ) : (
@@ -197,25 +218,114 @@ export function CartPage() {
 }
 
 /* --------------------------------------------------------------- checkout */
+type CityMap = Record<string, string[]>;
+let cityCache: Promise<CityMap> | null = null;
+const loadCities = () => (cityCache ||= fetch("/brand/data/iran-cities.json").then((r) => r.json()).then((d) => d.provinces as CityMap).catch(() => { cityCache = null; return {} as CityMap; }));
+const enDigits = (v: string) => v.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+const normFa = (v: string) => v.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").replace(/\s+/g, " ").trim();
+const cleanPhone = (v: string) => { let d = enDigits(v).replace(/\D/g, ""); if (d.startsWith("0098")) d = "0" + d.slice(4); else if (d.startsWith("98") && d.length === 12) d = "0" + d.slice(2); else if (d.length === 10 && d.startsWith("9")) d = "0" + d; return d; };
+type AddrErr = Partial<Record<"recipient" | "phone" | "province" | "city" | "street" | "postal_code" | "form", string>>;
+
+function checkAddress(f: any): AddrErr {
+  const e: AddrErr = {};
+  if (!f.province) e.province = "استان را انتخاب کنید.";
+  if (normFa(f.city).length < 2) e.city = "نام شهر را بنویسید یا از فهرست انتخاب کنید.";
+  if (normFa(f.street).length < 10) e.street = "نشانی را کامل‌تر بنویسید: خیابان، کوچه، پلاک و واحد.";
+  const pc = enDigits(f.postal_code).replace(/\D/g, "");
+  if (pc.length !== 10) e.postal_code = pc.length ? "کد پستی باید ۱۰ رقم باشد؛ الان " + fa(pc.length) + " رقم است." : "کد پستی ۱۰ رقمی را بنویسید.";
+  if (normFa(f.recipient).length < 3) e.recipient = "نام و نام خانوادگی گیرنده را بنویسید.";
+  if (!/^09\d{9}$/.test(cleanPhone(f.phone))) e.phone = "شمارهٔ موبایل را کامل بنویسید؛ مثل ۰۹۱۲۱۲۳۴۵۶۷.";
+  return e;
+}
+
+function CityPicker({ province, value, onChange, onPick, invalid }: { province: string; value: string; onChange: (v: string) => void; onPick: (city: string, province: string) => void; invalid?: boolean }) {
+  const [map, setMap] = useState<CityMap>({});
+  const [open, setOpen] = useState(false), [hi, setHi] = useState(0);
+  useEffect(() => { loadCities().then(setMap); }, []);
+  const list = useMemo(() => {
+    const q = normFa(value);
+    const pool: [string, string][] = province ? (map[province] || []).map((c) => [c, province]) : Object.entries(map).flatMap(([p, cs]) => cs.map((c) => [c, p] as [string, string]));
+    if (!q) return province ? pool.slice(0, 60) : [];
+    const starts = pool.filter(([c]) => normFa(c).startsWith(q)), has = pool.filter(([c]) => !normFa(c).startsWith(q) && normFa(c).includes(q));
+    return [...starts, ...has].slice(0, 40);
+  }, [map, province, value]);
+  const exact = list.some(([c]) => normFa(c) === normFa(value));
+  const pick = (i: number) => { const it = list[i]; if (it) { onPick(it[0], it[1]); setOpen(false); } };
+  return (
+    <div className="city-picker">
+      <input name="city" value={value} required maxLength={80} autoComplete="address-level2" role="combobox" aria-expanded={open && list.length > 0} aria-autocomplete="list" aria-invalid={invalid || undefined}
+        placeholder={province ? "نام شهر را بنویسید یا انتخاب کنید" : "نام شهر را بنویسید؛ استان خودکار پر می‌شود"}
+        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(0); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, list.length - 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+          else if (e.key === "Enter" && open && list.length) { e.preventDefault(); pick(hi); }
+          else if (e.key === "Escape") setOpen(false);
+        }} />
+      {open && list.length > 0 && (
+        <ul className="city-list" role="listbox" data-lenis-prevent="">
+          {list.map(([c, p], i) => (
+            <li key={p + c} role="option" aria-selected={i === hi} className={i === hi ? "is-hi" : ""} onMouseDown={(e) => { e.preventDefault(); pick(i); }} onMouseEnter={() => setHi(i)}>
+              <span>{c}</span>{!province && <small>{p}</small>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {value && !exact && normFa(value).length > 1 && !open && province && (map[province] || []).length > 0 && <small className="field-hint">در فهرست نبود؛ اشکالی ندارد، همین نام ثبت می‌شود.</small>}
+    </div>
+  );
+}
+
 export function AddressForm({ onSaved, onCancel }: { onSaved: (id: number) => void; onCancel?: () => void }) {
   const provinces = useData("provinces/");
-  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const { session } = useApp();
+  const u = session?.user || {};
+  const [f, setF] = useState({ province: "", city: "", street: "", postal_code: "", recipient: [u.first_name, u.last_name].filter(Boolean).join(" "), phone: /^09\d{9}$/.test(u.username || "") ? u.username : "" });
+  const [err, setErr] = useState<AddrErr>({}), [touched, setTouched] = useState<Record<string, boolean>>({}), [busy, setBusy] = useState(false);
+  const set = (k: string, v: string) => { const n = { ...f, [k]: v }; setF(n); if (touched[k] || err[k as keyof AddrErr]) setErr((e) => ({ ...e, [k]: checkAddress(n)[k as keyof AddrErr], form: undefined })); };
+  const blur = (k: string) => () => { setTouched((t) => ({ ...t, [k]: true })); setErr((e) => ({ ...e, [k]: checkAddress(f)[k as keyof AddrErr] })); };
+  const pc = enDigits(f.postal_code).replace(/\D/g, "");
+  const Err = ({ k }: { k: keyof AddrErr }) => err[k] ? <small className="field-error" role="alert">{err[k]}</small> : null;
   return (
-    <form className="address-form" onSubmit={async (e) => {
-      e.preventDefault(); setErr(""); setBusy(true);
-      try { const a = await api("addresses/", "POST", Object.fromEntries(new FormData(e.currentTarget))); onSaved(a.id); }
-      catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+    <form className="address-form" noValidate onSubmit={async (e) => {
+      e.preventDefault();
+      const bad = checkAddress(f);
+      if (Object.keys(bad).length) { setErr(bad); setTouched({ province: true, city: true, street: true, postal_code: true, recipient: true, phone: true }); (e.currentTarget.querySelector("[aria-invalid=true]") as HTMLElement | null)?.focus(); return; }
+      setErr({}); setBusy(true);
+      try {
+        const a = await api("addresses/", "POST", { ...f, city: normFa(f.city), street: normFa(f.street), recipient: normFa(f.recipient), phone: cleanPhone(f.phone), postal_code: pc });
+        onSaved(a.id);
+      } catch (x: any) {
+        const fields = (x?.fields || {}) as AddrErr;
+        setErr({ ...fields, form: Object.keys(fields).length ? "چند مورد را درست کنید؛ کنار هر بخش نوشته شده." : x.message });
+      } finally { setBusy(false); }
     }}>
       <div className="form-two">
-        <label className="field"><span>نام گیرنده</span><input name="recipient" required maxLength={120} autoComplete="name" /></label>
-        <label className="field"><span>موبایل گیرنده</span><input name="phone" required type="tel" inputMode="numeric" placeholder="09121234567" dir="ltr" autoComplete="tel" /></label>
-        <label className="field"><span>استان</span><select name="province" required defaultValue=""><option value="" disabled>انتخاب استان</option>{rows(provinces.data).map((p: string) => <option key={p}>{p}</option>)}</select></label>
-        <label className="field"><span>شهر</span><input name="city" required maxLength={80} autoComplete="address-level2" /></label>
+        <label className={"field" + (err.province ? " has-error" : "")}><span>استان</span>
+          <select name="province" required value={f.province} aria-invalid={!!err.province || undefined} onBlur={blur("province")} onChange={(e) => { const p = e.target.value; setF({ ...f, province: p }); setErr((x) => ({ ...x, province: undefined })); loadCities().then((m) => { if (f.city && !(m[p] || []).some((c) => normFa(c) === normFa(f.city))) setF((o) => ({ ...o, province: p, city: "" })); }); }}>
+            <option value="" disabled>انتخاب استان</option>{rows(provinces.data).map((p: string) => <option key={p}>{p}</option>)}
+          </select><Err k="province" /></label>
+        <label className={"field" + (err.city ? " has-error" : "")}><span>شهر</span>
+          <CityPicker province={f.province} value={f.city} invalid={!!err.city} onChange={(v) => set("city", v)} onPick={(c, p) => { setF({ ...f, city: c, province: p }); setErr((x) => ({ ...x, city: undefined, province: undefined })); }} />
+          <Err k="city" /></label>
       </div>
-      <label className="field"><span>نشانی کامل</span><textarea name="street" required maxLength={600} rows={3} autoComplete="street-address" placeholder="خیابان، کوچه، پلاک، واحد" /></label>
-      <label className="field"><span>کد پستی ۱۰ رقمی</span><input name="postal_code" required inputMode="numeric" dir="ltr" autoComplete="postal-code" /></label>
+      <label className={"field" + (err.street ? " has-error" : "")}><span>نشانی کامل</span>
+        <textarea name="street" required maxLength={600} rows={3} autoComplete="street-address" value={f.street} aria-invalid={!!err.street || undefined} onChange={(e) => set("street", e.target.value)} onBlur={blur("street")} placeholder="مثلاً: خیابان امام، کوچهٔ ۱۲، پلاک ۸، واحد ۳" />
+        <Err k="street" /></label>
+      <label className={"field" + (err.postal_code ? " has-error" : "")}><span>کد پستی ۱۰ رقمی</span>
+        <input name="postal_code" required inputMode="numeric" dir="ltr" autoComplete="postal-code" maxLength={12} value={f.postal_code} aria-invalid={!!err.postal_code || undefined} onChange={(e) => set("postal_code", e.target.value.replace(/[^0-9۰-۹٠-٩ -]/g, ""))} onBlur={blur("postal_code")} placeholder="۱۲۳۴۵۶۷۸۹۰" />
+        {pc.length === 10 && !err.postal_code ? <small className="field-ok">✓ کد پستی کامل است</small> : <Err k="postal_code" />}
+        {!err.postal_code && pc.length !== 10 && <small className="field-hint">کد پستی را روی قبض برق یا آب خانه پیدا می‌کنید.</small>}
+      </label>
+      <div className="form-two">
+        <label className={"field" + (err.recipient ? " has-error" : "")}><span>نام گیرنده</span>
+          <input name="recipient" required maxLength={120} autoComplete="name" value={f.recipient} aria-invalid={!!err.recipient || undefined} onChange={(e) => set("recipient", e.target.value)} onBlur={blur("recipient")} placeholder="نام و نام خانوادگی" /><Err k="recipient" /></label>
+        <label className={"field" + (err.phone ? " has-error" : "")}><span>موبایل گیرنده</span>
+          <input name="phone" required type="tel" inputMode="numeric" placeholder="۰۹۱۲۱۲۳۴۵۶۷" dir="ltr" autoComplete="tel" value={f.phone} aria-invalid={!!err.phone || undefined} onChange={(e) => set("phone", e.target.value)} onBlur={blur("phone")} /><Err k="phone" /></label>
+      </div>
       <div className="form-actions"><button className="gold" disabled={busy}>{busy ? "در حال ذخیره…" : "ذخیرهٔ آدرس"}</button>{onCancel && <button type="button" className="text-button" onClick={onCancel}>انصراف</button>}</div>
-      {err && <p className="error" role="alert">{err}</p>}
+      {err.form && <p className="error" role="alert">{err.form}</p>}
     </form>
   );
 }
@@ -251,16 +361,34 @@ function CheckoutBody({ cart, refreshCart, session }: any) {
   const chosen = list.find((a: any) => a.id === address);
   useEffect(() => { if (addresses.data && !address && list.length) setAddress(list[list.length - 1].id); if (addresses.data && !list.length) setAdding(true); }, [addresses.data]);
   useEffect(() => { if (!method && methods.length) { const ok = methods.find((m: any) => !m.provinces?.length || (chosen && m.provinces.includes(chosen.province))); if (ok) setMethod(ok.id); } }, [shipping.data, chosen?.id]);
+  const picked = useRef<number | null>(null);
+  useEffect(() => { picked.current = null; }, [address]);
+  useEffect(() => {
+    const opts = (quote?.shipping_options || []).filter((x: any) => x.available && x.cost != null);
+    if (!opts.length) return;
+    const cur = opts.find((x: any) => x.id === method);
+    if (picked.current === method && cur) return;
+    const best = opts.reduce((a: any, b: any) => (Number(b.cost) < Number(a.cost) ? b : a));
+    if (best.id !== method) setMethod(best.id);
+  }, [JSON.stringify(quote?.shipping_options), method]);
   const body = useMemo(() => ({ ...(method ? { shipping: method } : {}), ...(address ? { address } : {}), coupon: applied }), [method, address, applied, cart?.subtotal]);
   useEffect(() => { let alive = true; api("checkout/quote/", "POST", body).then((q) => alive && setQuote(q)).catch(() => {}); return () => { alive = false; }; }, [JSON.stringify(body), cart?.subtotal]);
   const ready = !!(quote?.ready && address && method && agree && session?.payment_provider !== "disabled");
   async function submit() {
     if (!ready || busy) return;
     setBusy(true); setErr("");
-    try { const o = await api("orders/", "POST", { address, shipping: method, coupon: applied, idempotency_key: key }); await refreshCart(); nav("/orders/" + o.id); }
+    try {
+      const o = await api("orders/", "POST", { address, shipping: method, coupon: applied, idempotency_key: key });
+      await refreshCart();
+      try {
+        const d = await api("orders/" + o.id + "/pay/", "POST", {});
+        if (/^https:\/\//.test(d?.url || "")) { document.body.classList.add("is-redirecting-to-bank"); window.location.assign(d.url); return; }
+      } catch { /* the order page offers the payment button again */ }
+      nav("/orders/" + o.id);
+    }
     catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   }
-  if (cart && !cart.items.length) return <main className="page wrap checkout-page"><div className="shop-empty"><h2>سبد خرید خالی است</h2><Link className="button gold" to="/products">رفتن به فروشگاه</Link></div></main>;
+  if (cart && !cart.items.length) return <main className="page wrap checkout-page"><div className="shop-empty"><MascotBee pose="emptyCart" size={190} decorative /><h2>سبد خرید خالی است</h2><Link className="button gold" to="/products">رفتن به فروشگاه</Link></div></main>;
   return (
     <main className="page wrap checkout-page">
       <header className="flow-head"><h1 tabIndex={-1}>تسویه‌حساب</h1><span>{fa(quote?.count || 0)} کالا</span></header>
@@ -271,7 +399,7 @@ function CheckoutBody({ cart, refreshCart, session }: any) {
             {addresses.data === null ? <HoneyLoader inline /> : (
               <>
                 {!adding && <div className="choice-list">{list.map((a: any) => (
-                  <label key={a.id} className="choice"><input type="radio" name="address" checked={address === a.id} onChange={() => setAddress(a.id)} /><span><strong>{a.recipient}</strong><small>{a.province}، {a.city} — {a.street}</small><small dir="ltr">{a.phone}</small></span></label>
+                  <label key={a.id} className="choice"><input type="radio" name="address" checked={address === a.id} onChange={() => setAddress(a.id)} /><span><strong>{a.recipient}</strong><small>{a.province}، {a.city} — {faNum(a.street)}</small><small dir="ltr">{a.phone}</small></span></label>
                 ))}</div>}
                 {adding && <AddressForm onSaved={(id) => { addresses.reload(); setAddress(id); setAdding(false); }} onCancel={list.length ? () => setAdding(false) : undefined} />}
               </>
@@ -280,8 +408,15 @@ function CheckoutBody({ cart, refreshCart, session }: any) {
           <section className="step-card">
             <div className="step-title"><b>۲</b><h2>روش ارسال</h2></div>
             <div className="choice-list">{methods.map((m: any) => {
-              const blocked = !!(chosen && m.provinces?.length && !m.provinces.includes(chosen.province));
-              return <label key={m.id} className={"choice" + (blocked ? " is-disabled" : "")}><input type="radio" name="shipping" disabled={blocked} checked={method === m.id} onChange={() => setMethod(m.id)} /><span><strong>{m.name}</strong><small>{blocked ? "به استان " + chosen.province + " ارسال نمی‌شود" : Number(m.cost) ? money(m.cost) : "رایگان"}</small></span><Icon name="truck" size={22} /></label>;
+              const o = (quote?.shipping_options || []).find((x: any) => x.id === m.id);
+              const noProvince = !!(chosen && m.provinces?.length && !m.provinces.includes(chosen.province));
+              const blocked = noProvince || !!(chosen && o && !o.available);
+              const price = o && o.cost != null ? o.cost : m.priced ? null : m.cost;
+              const label = blocked
+                ? (noProvince ? "به استان " + chosen.province + " ارسال نمی‌شود" : "فقط برای " + (m.cities || []).join("، "))
+                : price == null ? "هزینه بعد از انتخاب آدرس، بر اساس مقصد و وزن حساب می‌شود"
+                : (Number(price) ? money(price) : "رایگان") + (o?.zone_label ? " · " + o.zone_label + " · بستهٔ حدود " + fa(o.kg) + " کیلو" : "");
+              return <label key={m.id} className={"choice" + (blocked ? " is-disabled" : "")}><input type="radio" name="shipping" disabled={blocked} checked={method === m.id} onChange={() => { picked.current = m.id; setMethod(m.id); }} /><span><strong>{m.name}</strong><small>{label}</small></span><Icon name="truck" size={22} /></label>;
             })}</div>
             {quote?.shipping_error && <p className="error small">{quote.shipping_error}</p>}
           </section>

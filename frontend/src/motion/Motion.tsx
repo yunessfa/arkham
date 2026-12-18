@@ -184,7 +184,6 @@ export function PageTransition({
       <div className="route-veil" aria-hidden="true">
         <HoneyPattern />
         <BotanicalDecoration />
-        <span dir="ltr">ARKHAM / HONEY ATELIER</span>
       </div>
     </div>
   );

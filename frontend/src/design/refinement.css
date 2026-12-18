@@ -35,7 +35,7 @@
 .editorial-image-label{position:absolute;left:22px;bottom:22px;background:var(--d-paper);color:var(--d-ink);font:10px/1.8 Arial,sans-serif;letter-spacing:.16em;padding:10px 14px;z-index:2}
 .brand-story-intro{direction:rtl;padding:65px 50px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:start}
 .brand-story-intro>.eyebrow{font:11px/1.8 Arial,sans-serif;letter-spacing:.16em;color:var(--d-accent)}
-.brand-story-intro h2,.brand-story-close h2{font-family:ArkhamEditorial,Vazir,sans-serif;font-size:clamp(36px,3.7vw,56px);font-weight:300;line-height:1.8;margin:22px 0 28px;letter-spacing:-.8px;position:relative;z-index:1}
+.brand-story-intro h2,.brand-story-close h2{font-family:Vazir,sans-serif;font-size:clamp(36px,3.7vw,56px);font-weight:300;line-height:1.8;margin:22px 0 28px;letter-spacing:-.8px;position:relative;z-index:1}
 .brand-story-intro p{font-size:16px;line-height:2.3;color:var(--d-muted);position:relative;z-index:1}
 .brand-story-intro>.text-button{border-bottom:1px solid var(--d-accent);margin-top:25px;position:relative;z-index:1}
 .brand-story-intro .story-ornament{left:-90px;bottom:-80px;width:280px;opacity:.12}

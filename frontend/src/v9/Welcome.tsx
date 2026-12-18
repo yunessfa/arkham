@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, date, fa, money, rows, statuses } from "../api";
 import { useApp, useData } from "../appContext";
 import { HexMark } from "../components/Atelier";
-import { BeeMark } from "../story/Bee";
 import { Icon } from "../v8/icons";
 import { HoneyLoader } from "../v8/Shop";
+import { MascotBee } from "../mascot/Mascot";
 import { AddressForm } from "../v8/Checkout";
 import { HoneyArt } from "./Flora";
 import { Question, STEPS } from "./Finder";
@@ -13,7 +13,7 @@ import { allProducts, BUDGETS, COLORS, emptyAnswers, needLabel, purposeLabel, re
 
 const MONTHS = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
 const toLatin = (s: string) => s.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
-const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/welcome") ? n : "/account");
+const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") && !/^\/(welcome|login)(\/|\?|$)/.test(n) ? n : "/account");
 
 function useProfile() {
   const [profile, setProfile] = useState<any>(null), [error, setError] = useState("");
@@ -24,8 +24,15 @@ function useProfile() {
 
 function Guard({ children }: { children: React.ReactNode }) {
   const { session } = useApp();
+  // The page this guard protects. While a route transition is running the old page stays on
+  // screen after the address has already changed; redirecting from it again would build an
+  // endless /login?next=/login?next=… chain, so only the page that is actually current redirects.
+  const own = useRef(window.location.pathname + window.location.search).current;
   if (!session) return <main className="page wrap"><HoneyLoader /></main>;
-  if (!session.authenticated) return <Navigate to={"/login?next=" + encodeURIComponent(location.pathname + location.search)} replace />;
+  if (!session.authenticated) {
+    if (window.location.pathname + window.location.search !== own) return <main className="page wrap"><HoneyLoader /></main>;
+    return <Navigate to={"/login?next=" + encodeURIComponent(own)} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -93,9 +100,9 @@ function WelcomeBody() {
   return (
     <main className="page wrap welcome-page">
       <header className="w-head">
-        <span className="w-bee" aria-hidden="true"><BeeMark /></span>
-        <span className="w-kicker" dir="ltr">WELCOME TO THE HIVE</span>
-        <h1 tabIndex={-1}>{step === 0 ? "به کندوی ارکام خوش آمدید" : step >= 4 ? "پروفایل شما کامل شد" : WSTEPS[step]}</h1>
+        <MascotBee pose={step >= 4 ? "success" : "hello"} size={150} decorative />
+        <span className="w-kicker">سلام! خوش آمدید</span>
+        <h1 tabIndex={-1}>{step === 0 ? "به کندوی آرکام خوش آمدید" : step >= 4 ? "پروفایل شما کامل شد" : WSTEPS[step]}</h1>
         <ol className="w-steps" aria-label="مراحل ثبت‌نام">{WSTEPS.map((s, i) => <li key={s} className={i < step || step >= 4 ? "is-done" : i === step ? "is-current" : ""} aria-current={i === step ? "step" : undefined}><b>{i < step || step >= 4 ? <Icon name="check" size={14} /> : fa(i + 1)}</b><span>{s}</span></li>)}</ol>
       </header>
       <div className="w-card">
@@ -123,6 +130,7 @@ export function AccountPage() { return <Guard><AccountBody /></Guard>; }
 
 function AccountBody() {
   const { session, refresh, run } = useApp();
+  const nav = useNavigate();
   const { profile } = useProfile();
   const orders = useData("orders/"), addresses = useData("addresses/"), notifications = useData("notifications/");
   const [products, setProducts] = useState<any[]>([]), [adding, setAdding] = useState(false);
@@ -142,7 +150,7 @@ function AccountBody() {
           <h1 tabIndex={-1}>سلام {profile?.first_name || session.user.first_name || ""}</h1>
           {profile?.phone && <small dir="ltr">{String(profile.phone).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[+d])}</small>}
         </div>
-        <button className="text-button acc-logout" onClick={() => run(async () => { await api("accounts/logout/", "POST", {}); refresh(); })}>خروج</button>
+        <button className="text-button acc-logout" onClick={() => run(async () => { await api("accounts/logout/", "POST", {}); nav("/", { replace: true }); await refresh(); }, "از حساب خود خارج شدید.")}>خروج</button>
       </header>
       {profile && filled < 5 && (
         <Link className="acc-complete" to="/welcome?next=/account">

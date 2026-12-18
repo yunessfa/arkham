@@ -2,6 +2,7 @@ import React, {
   useState,
   useEffect,
   Component,
+  useRef,
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -14,7 +15,7 @@ import {
   useSearchParams,
   useLocation,
 } from "react-router-dom";
-import { api, rows, fa, money, date, statuses } from "./api";
+import { api, rows, fa, faNum, money, date, day, statuses } from "./api";
 import { Context, useApp, useData } from "./appContext";
 import "./style.css";
 import ScrollExperience from "./ScrollExperience";
@@ -24,6 +25,7 @@ import NoirHome from './hive/NoirHome';
 import noirFooter from './hive/assets/footerpic.webp';
 import {DesignProvider,DesignEditor,useDesign} from "./design/Design";
 import crest from "./assets/arkham-crest.webp";
+import { MascotBee, MascotState } from "./mascot/Mascot";
 import {
   HexMark,
   HoneyPattern,
@@ -41,13 +43,18 @@ import "./design/design.css";
 import "./design/refinement.css";
 import { SiteHeader, TabBar, Snackbar, flyToCart, useBootHandoff } from "./v8/Shell";
 import { CollectionPage, ProductPage, ProductCard } from "./v8/Shop";
-import { CartPage, CheckoutPage, LoginPage } from "./v8/Checkout";
+import { CartPage, CheckoutPage, LoginPage, AddressForm as NewAddressForm } from "./v8/Checkout";
 import StoryPage from "./v8/Story";
 import "./v8/v8.css";
 import HoneyFinder from "./v9/Finder";
+import { COMMON_TEXTS, JOURNAL_TEXTS, usePageTexts } from "./v9/pageTexts";
+import { ArticleBlocks } from "./v9/ArticleBlocks";
+// The admin panel is loaded only when a manager opens /manage, so shoppers never download it.
+const AdminApp = React.lazy(() => import("./admin/AdminApp").then((m) => ({ default: m.AdminApp })));
 import { AccountPage, Welcome } from "./v9/Welcome";
 import { ContactPage, SiteFooter } from "./v9/Site";
 import "./v9/v9.css";
+import "./theme.css";
 function ErrorBox({ message }: { message: string }) {
   return message ? (
     <p className="error" role="alert">
@@ -73,15 +80,10 @@ function Empty({
 }
 function Loading() {
   return (
-    <div className="loading" role="status" aria-label="در حال بارگذاری">
-      {[0, 1, 2].map((i) => (
-        <div className="skeleton-card" key={i}>
-          <span className="skeleton-image" />
-          <span />
-          <span />
-          <span />
-        </div>
-      ))}
+    <div className="page-loader" role="status">
+      <MascotBee pose="loading" size={96} decorative />
+      <span className="page-loader-bar" aria-hidden="true" />
+      <p>کمی صبر کنید…</p>
     </div>
   );
 }
@@ -98,7 +100,7 @@ function DataState({
 }
 function Page({
   title,
-  kicker = "ARKHAM / HONEY ATELIER",
+  kicker = "",
   description,
   children,
   className = "",
@@ -138,16 +140,15 @@ function BrandIdentity({ compact = false }: { compact?: boolean }) {
   const logo = assets?.find((a: any) => a.key === "logo-dark");
   return (
     <span
-      className={`brand-identity${compact ? " brand-identity-stacked" : ""}`}
+      className={`brand-identity brand-fa-identity${compact ? " brand-identity-stacked" : ""}`}
     >
       <img
         className="brand-crest"
         src={logo?.image || crest}
-        alt={logo?.alt || "نشان رسمی ارکام"}
+        alt={logo?.alt || "نشان رسمی آرکام"}
       />
-      <span className="brand-type" aria-hidden="true">
-        ARKHAM<span className="brand-tagline">HONEY ATELIER</span>
-        <span className="brand-persian">ارکام</span>
+      <span className="brand-type brand-fa" aria-hidden="true">
+        آرکام<span className="brand-tagline">عسل طبیعی از دل کندو</span>
       </span>
     </span>
   );
@@ -174,11 +175,11 @@ function Footer() {
           <Link to="/" className="wordmark">
             <BrandIdentity compact />
           </Link>
-          <p dir="ltr">HONEY ATELIER / ARKHAM</p>
+          <p dir="ltr">HONEY ATELIER / ARKAM</p>
           <p className="muted">
             {contact?.settings?.footer_text ||
               (contact?.settings?.demo
-                ? "نسخه نمایشی ارکام؛ برای آزمایش سایت از اطلاعات غیرواقعی استفاده کنید."
+                ? "نسخه نمایشی آرکام؛ برای آزمایش سایت از اطلاعات غیرواقعی استفاده کنید."
                 : contact?.body) ||
               "اطلاعات تماس پس از تأیید فروشگاه منتشر می‌شود."}
           </p>
@@ -201,7 +202,7 @@ function Footer() {
           <Link to="/track">پیگیری سفارش</Link>
         </div>
         <div>
-          <h3>ارکام</h3>
+          <h3>آرکام</h3>
           <Link to="/pages/terms">شرایط استفاده</Link>
           <Link to="/pages/privacy">حریم خصوصی</Link>
           <Link to="/contact">تماس و پشتیبانی</Link>
@@ -209,7 +210,7 @@ function Footer() {
         <Newsletter />
       </div>
       <div className="wrap footer-bottom">
-        <span>© {fa(new Date().getFullYear())} ARKHAM</span>
+        <span>© {fa(new Date().getFullYear())} ARKAM</span>
         <span>طراحی‌شده برای لحظه‌های ناب</span>
       </div>
     </footer>
@@ -265,7 +266,7 @@ function Home() {
     articles = useData("articles/");
   const blocks = rows(content.data),
     faq = blocks.find((x: any) => x.key === "faq");
-  if(active==='noir_hive') return <NoirHome products={rows(products.data)} categories={rows(categories.data)} blocks={blocks} add={add} loading={products.data===null&&!products.error} error={products.error} categoryError={categories.error}/>;
+  if(active==='noir_hive') return <NoirHome products={rows(products.data)} categories={rows(categories.data)} loading={products.data===null&&!products.error} error={products.error} categoryError={categories.error}/>;
   return (
     <main className="home-v4">
       <StoryHome products={rows(products.data)} blocks={blocks} add={add} loading={products.data===null} error={products.error}/>
@@ -292,7 +293,7 @@ function Home() {
                         <HexMark />
                       </span>
                       <h3>{c.name}</h3>
-                      <p>{c.description}</p>
+                      <p>{String(c.description || "").split(/\n\s*\n/)[0]}</p>
                       <span>کشف مجموعه ←</span>
                     </Link>
                   ))}
@@ -312,7 +313,7 @@ function Home() {
               <h2>کمی درنگ، کمی کشف.</h2>
             </div>
             <Link className="text-button" to="/journal">
-              مجله ارکام ←
+              مجله آرکام ←
             </Link>
           </div>
           <DataState source={articles}>
@@ -474,76 +475,7 @@ function Require({
   return <>{children}</>;
 }
 function AddressForm({ reload }: { reload: () => void }) {
-  return (
-    <AsyncForm
-      submit={async (d) => {
-        await api("addresses/", "POST", d);
-        reload();
-      }}
-    >
-      <h3>افزودن آدرس</h3>
-      <div className="form-grid">
-        <label>
-          نام گیرنده
-          <input
-            name="recipient"
-            required
-            maxLength={120}
-            autoComplete="name"
-          />
-        </label>
-        <label>
-          موبایل
-          <input
-            name="phone"
-            required
-            pattern="09[0-9]{9}"
-            placeholder="09123456789"
-            dir="ltr"
-            autoComplete="tel"
-          />
-        </label>
-        <label>
-          استان
-          <input
-            name="province"
-            required
-            maxLength={80}
-            autoComplete="address-level1"
-          />
-        </label>
-        <label>
-          شهر
-          <input
-            name="city"
-            required
-            maxLength={80}
-            autoComplete="address-level2"
-          />
-        </label>
-        <label>
-          کد پستی
-          <input
-            name="postal_code"
-            required
-            pattern="[0-9]{10}"
-            dir="ltr"
-            autoComplete="postal-code"
-          />
-        </label>
-      </div>
-      <label>
-        نشانی کامل
-        <textarea
-          name="street"
-          required
-          maxLength={600}
-          autoComplete="street-address"
-        />
-      </label>
-      <button>ذخیره آدرس</button>
-    </AsyncForm>
-  );
+  return <NewAddressForm onSaved={() => reload()} />;
 }
 function Checkout() {
   return (
@@ -601,7 +533,7 @@ function CheckoutBody() {
                   </option>
                   {rows(addresses.data).map((a: any) => (
                     <option key={a.id} value={a.id}>
-                      {a.recipient} — {a.city} — {a.street}
+                      {a.recipient} — {a.city} — {faNum(a.street)}
                     </option>
                   ))}
                 </select>
@@ -673,6 +605,25 @@ function OrderDetail() {
     </Require>
   );
 }
+/** What happened at the bank, shown after the gateway (Zarinpal or SEP) sends the buyer back (?payment=...). */
+function PaymentResult({ o }: { o: any }) {
+  const [params] = useSearchParams();
+  const r = params.get("payment");
+  if (!r || o.payment_state === "succeeded") return null;
+  const text: Record<string, [string, string]> = {
+    cancelled: ["پرداخت لغو شد", "پرداخت را در درگاه بانک لغو کردید؛ مبلغی از حساب شما کم نشده است. هر وقت آماده بودید دوباره پرداخت کنید."],
+    failed: ["پرداخت انجام نشد", "تراکنش در بانک تأیید نشد. اگر مبلغی از حسابتان کم شده باشد، حداکثر تا ۷۲ ساعت به‌صورت خودکار برمی‌گردد. می‌توانید دوباره تلاش کنید."],
+    unverified: ["در حال بررسی پرداخت", "پاسخ بانک هنوز به دست ما نرسیده است. لطفاً دوباره پرداخت نکنید؛ وضعیت سفارش به‌زودی به‌روز می‌شود. اگر بیش از ۳۰ دقیقه طول کشید با پشتیبانی تماس بگیرید."],
+  };
+  const t = text[r];
+  if (!t) return null;
+  return (
+    <div className={"payment-result is-" + r} role="alert">
+      <MascotBee pose={r === "unverified" ? "loading" : "emptyCart"} size={110} decorative />
+      <div><h3>{t[0]}</h3><p>{t[1]}</p></div>
+    </div>
+  );
+}
 function OrderBody({ id }: { id: string }) {
   const src = useData("orders/" + id + "/"),
     { run } = useApp();
@@ -685,6 +636,16 @@ function OrderBody({ id }: { id: string }) {
             <small dir="ltr">{o.id}</small>
           </div>
           <p>{date(o.created_at)}</p>
+          <PaymentResult o={o} />
+          {o.payment_state === "succeeded" && (
+            <div className="order-success" role="status">
+              <MascotBee pose="success" size={120} decorative />
+              <div>
+                <h3>سفارش شما ثبت شد!</h3>
+                <p>ممنون که آرکام را انتخاب کردید. سفارش شما آماده و ارسال می‌شود و وضعیتش همین‌جا به‌روز می‌شود.</p>
+              </div>
+            </div>
+          )}
           {o.payment_provider === "mock" && (
             <p className="notice">
               این سفارش آزمایشی است؛ پرداخت بانکی و دریافت وجه واقعی انجام نشده
@@ -706,7 +667,7 @@ function OrderBody({ id }: { id: string }) {
           <h2>مبلغ نهایی: {money(o.total)}</h2>
           <p>
             گیرنده: {o.address.recipient} — {o.address.city} —{" "}
-            {o.address.street}
+            {faNum(o.address.street)}
           </p>
           <p>
             وضعیت تراکنش:{" "}
@@ -728,17 +689,14 @@ function OrderBody({ id }: { id: string }) {
                 onClick={() =>
                   run(async () => {
                     const d = await api("orders/" + o.id + "/pay/", "POST", {});
-                    if (
-                      d.url.startsWith(
-                        "https://payment.zarinpal.com/pg/StartPay/",
-                      )
-                    )
+                    if (/^https:\/\//.test(d.url)) {
+                      document.body.classList.add("is-redirecting-to-bank");
                       window.location.assign(d.url);
-                    else src.reload();
+                    } else src.reload();
                   })
                 }
               >
-                آغاز / ادامه پرداخت
+                {o.payment_state === "failed" ? "تلاش دوباره برای پرداخت" : "پرداخت آنلاین"}
                 {o.payment_provider === "mock" ? " آزمایشی" : ""}
               </button>
               {o.payment_provider === "mock" &&
@@ -887,7 +845,7 @@ function AccountBody() {
       {rows(addresses.data).map((a: any) => (
         <div className="panel order-line" key={a.id}>
           <p>
-            {a.recipient} — {a.city} — {a.street}
+            {a.recipient} — {a.city} — {faNum(a.street)}
           </p>
           <button
             onClick={() =>
@@ -948,7 +906,8 @@ function FavoriteBody() {
 }
 function ArticleCard({ a }: { a: any }) {
   const { assets } = useApp();
-  const image = assets?.find((x: any) => x.key === "article-" + a.slug);
+  const asset = assets?.find((x: any) => x.key === "article-" + a.slug);
+  const image = a.cover ? { image: a.cover, alt: a.cover_alt } : asset;
   return (
     <article className="article-card atelier-article" data-reveal="card">
       <Link
@@ -966,17 +925,11 @@ function ArticleCard({ a }: { a: any }) {
           <BrandedFallback />
         )}
         <span className="article-image-shade" aria-hidden="true" />
-        <span className="article-image-label" dir="ltr">
-          THE ARKHAM JOURNAL ↗
-        </span>
       </Link>
       <div className="article-copy">
         <div className="article-meta">
-          <span className="eyebrow" dir="ltr">
-            NATURE / HONEY / CRAFT
-          </span>
-          {a.updated_at && (
-            <time dateTime={a.updated_at}>{date(a.updated_at)}</time>
+          {a.published_on && (
+            <time dateTime={a.published_on}>{day(a.published_on)}</time>
           )}
         </div>
         <h3>
@@ -984,7 +937,7 @@ function ArticleCard({ a }: { a: any }) {
         </h3>
         <p>{a.excerpt}</p>
         <Link className="text-button" to={"/journal/" + a.slug}>
-          مطالعه روایت ←
+          خواندن مقاله
         </Link>
       </div>
     </article>
@@ -993,11 +946,11 @@ function ArticleCard({ a }: { a: any }) {
 function Journal() {
   const [p, setP] = useSearchParams(),
     src = useData("articles/?" + p.toString());
+  const T = usePageTexts("page-journal", JOURNAL_TEXTS);
   return (
     <Page
-      title="کمی درنگ، کمی کشف."
-      kicker="THE ARKHAM JOURNAL"
-      description="روایت‌هایی از طبیعت، عسل و هنرِ ساختن."
+      title={T.title}
+      description={T.description}
       className="journal-page"
     >
       <DataState source={src}>
@@ -1012,11 +965,33 @@ function Journal() {
               <Pagination data={d} params={p} setParams={setP} />
             </>
           ) : (
-            <Empty title="مجله در حال آماده‌سازی است" />
+            <Empty title={T.empty} />
           )
         }
       </DataState>
     </Page>
+  );
+}
+/** Keeps the browser tab title right when moving between articles without a page reload. */
+function PageTitle({ text }: { text: string }) {
+  useEffect(() => {
+    const old = document.title;
+    document.title = text;
+    return () => { if (document.title === text) document.title = old; };
+  }, [text]);
+  return null;
+}
+function MoreArticles({ slug }: { slug: string }) {
+  const { data } = useData("articles/");
+  const list = rows(data).filter((x: any) => x.slug !== slug).slice(0, 3);
+  if (!list.length) return null;
+  return (
+    <section className="more-articles" aria-label="مقاله‌های دیگر">
+      <h2>مقاله‌های دیگر</h2>
+      <div className="article-grid editorial-grid">
+        {list.map((x: any) => <ArticleCard a={x} key={x.slug} />)}
+      </div>
+    </section>
   );
 }
 function ArticlePage() {
@@ -1026,22 +1001,20 @@ function ArticlePage() {
   return (
     <DataState source={src}>
       {(a) => {
-        const image = assets?.find((x: any) => x.key === "article-" + a.slug);
+        const asset = assets?.find((x: any) => x.key === "article-" + a.slug);
+        const image = a.cover ? { image: a.cover, alt: a.cover_alt } : asset;
         return (
           <Page
             title={a.title}
-            kicker="THE JOURNAL / FIELD NOTES"
             className="article-detail-page"
           >
             <nav className="breadcrumbs" aria-label="مسیر صفحه">
-              <Link to="/">خانه</Link> / <Link to="/journal">مجله ارکام</Link> /{" "}
+              <Link to="/">خانه</Link> / <Link to="/journal">مجله آرکام</Link> /{" "}
               <span>{a.title}</span>
             </nav>
             <div className="article-intro">
               <p>{a.excerpt}</p>
-              <time dateTime={a.updated_at}>
-                به‌روزرسانی: {date(a.updated_at)}
-              </time>
+              <time dateTime={a.published_on}>{day(a.published_on)}</time>
             </div>
             {image ? (
               <ImageReveal
@@ -1054,20 +1027,25 @@ function ArticlePage() {
               <BrandedFallback />
             )}
             <CinematicDivider />
+            {a.blocks?.length ? (
+              <article className="prose narrow atelier-prose ab-article"><ArticleBlocks blocks={a.blocks} /></article>
+            ) : (
             <article className="prose narrow atelier-prose">
-              {a.body.split(/\n\n+/).map((text: string, i: number) => (
+              {String(a.body || "").split(/\n\n+/).map((text: string, i: number) => (
                 <React.Fragment key={i}>
                   {i > 0 && i % 3 === 0 && <CinematicDivider />}
                   <p data-reveal="heading">{text}</p>
                 </React.Fragment>
               ))}
             </article>
+            )}
             <div className="article-end" data-reveal="heading">
-              <span dir="ltr">THE NEXT STORY</span>
               <Link to="/journal" className="text-button">
-                بازگشت به مجله ←
+                همهٔ مقاله‌ها
               </Link>
             </div>
+            <MoreArticles slug={a.slug} />
+            <PageTitle text={a.title + " | مجلهٔ آرکام"} />
           </Page>
         );
       }}
@@ -1081,12 +1059,9 @@ function ContentPage() {
   return (
     <Page
       className={key === "story" ? "story-page" : "content-page"}
-      kicker={
-        key === "story" ? "ARKHAM / ROOTED IN NATURE" : "ARKHAM / GOOD TO KNOW"
-      }
       title={
         {
-          story: "داستان ارکام",
+          story: "داستان آرکام",
           faq: "پرسش‌های متداول",
           shipping: "ارسال و مرجوعی",
           terms: "شرایط استفاده",
@@ -1113,12 +1088,14 @@ function ContentPage() {
                 <BrandStory content={d} asset={assets?.find((x:any)=>x.key==='story-image')}/>
               ) : (
                 <>
-                  <h2 data-reveal="heading">{d.title}</h2>
-                  {d.body.split(/\n\n+/).map((text: string, i: number) => (
-                    <p data-reveal="heading" key={i}>
-                      {text}
-                    </p>
-                  ))}
+                  {d.body.split(/\n\n+/).map((text: string, i: number) => {
+                    const lead = /^([^:.،؛\n]{2,40}):\s+(.+)$/s.exec(text);
+                    return (
+                      <p data-reveal="heading" key={i}>
+                        {lead ? <><strong className="prose-lead">{lead[1]}</strong>{lead[2]}</> : text}
+                      </p>
+                    );
+                  })}
                 </>
               )}
               {Array.isArray(d.settings?.sections) && (
@@ -1141,7 +1118,7 @@ function ContentPage() {
 function Contact() {
   const src = useData("content/contact/");
   return (
-    <Page title="گفت‌وگو با ارکام">
+    <Page title="گفت‌وگو با آرکام">
       <div className="checkout-grid">
         <div className="prose">
           <h2>در کنار شما هستیم</h2>
@@ -1177,6 +1154,7 @@ function Track() {
   return (
     <Require>
       <Page title="پیگیری سفارش">
+        <div className="mascot-inline-head"><MascotBee pose="delivery" size={150} decorative /><p>شناسهٔ سفارش را وارد کنید تا ببینید بستهٔ عسل شما کجای مسیر است.</p></div>
         <AsyncForm
           submit={async (d) => {
             if (!/^[0-9a-f-]{36}$/i.test(d.id))
@@ -1197,97 +1175,16 @@ function Track() {
   );
 }
 function NotFound() {
+  const T = usePageTexts("page-common", COMMON_TEXTS);
   return (
-    <Page title="این مسیر به کندو نمی‌رسد" kicker="404">
-      <p>صفحه موردنظر پیدا نشد.</p>
-      <Link className="button gold" to="/">
-        بازگشت به خانه ←
-      </Link>
+    <Page title="صفحه پیدا نشد">
+      <MascotState pose="lost" title={T.lost_title} text={T.lost_text}>
+        <Link className="button gold" to="/">بازگشت به خانه</Link>
+        <Link className="button" to="/products">رفتن به فروشگاه</Link>
+      </MascotState>
     </Page>
   );
 }
-const resourceNames: any = {
-  dashboard: "نمای کلی",
-  orders: "سفارش‌ها",
-  products: "محصولات",
-  categories: "دسته‌بندی‌ها",
-  variants: "گونه‌ها و موجودی",
-  images: "تصاویر محصول",
-  assets: "لوگو و تصاویر برند",
-  shipping: "روش‌های ارسال",
-  coupons: "کدهای تخفیف",
-  articles: "مقالات",
-  content: "محتوای سایت",
-  reviews: "تأیید نظرات",
-  support: "پیام‌های پشتیبانی",
-  customers: "مشتریان",
-  audit: "رویدادهای مدیریتی",
-};
-const fieldNames: any = {
-  name: "نام",
-  slug: "نامک انگلیسی",
-  category: "شناسه دسته‌بندی",
-  product: "شناسه محصول",
-  description: "توضیحات",
-  storage: "شرایط نگهداری",
-  specifications: "مشخصات (JSON)",
-  active: "فعال",
-  featured: "ویژه",
-  sort_order: "ترتیب نمایش",
-  seo_title: "عنوان سئو",
-  meta_description: "توضیحات سئو",
-  sku: "شناسه SKU",
-  weight_g: "وزن / گرم",
-  price: "قیمت / تومان",
-  sale_price: "قیمت تخفیف / تومان",
-  sale_start: "شروع تخفیف",
-  sale_end: "پایان تخفیف",
-  stock: "موجودی کل",
-  reserved: "رزروشده",
-  image: "تصویر",
-  alt: "متن جایگزین تصویر",
-  position: "ترتیب",
-  cost: "هزینه / تومان",
-  provinces: "استان‌ها (آرایه JSON؛ خالی یعنی همه)",
-  code: "کد",
-  kind: "نوع",
-  value: "مقدار",
-  minimum: "حداقل سفارش / تومان",
-  starts_at: "زمان شروع",
-  ends_at: "زمان پایان",
-  usage_limit: "سقف کل استفاده",
-  per_user_limit: "سقف استفاده هر مشتری",
-  title: "عنوان",
-  excerpt: "خلاصه",
-  body: "متن",
-  published: "منتشرشده",
-  key: "کلید محتوا",
-  settings: "تنظیمات (JSON)",
-  approved: "تأییدشده",
-  resolved: "رسیدگی‌شده",
-  status: "وضعیت",
-  total: "مبلغ / تومان",
-  created_at: "تاریخ ثبت",
-  tracking_code: "کد رهگیری",
-  recipient: "گیرنده",
-  text: "متن",
-  rating: "امتیاز",
-  email: "ایمیل",
-  message: "پیام",
-  username: "نام کاربری",
-  first_name: "نام",
-  is_active: "حساب فعال",
-  action: "عملیات",
-  object_type: "نوع رکورد",
-  object_id: "شناسه رکورد",
-  detail: "جزئیات",
-  actor: "مدیر",
-  user: "کاربر",
-  id: "شناسه",
-  day: "تاریخ",
-  revenue: "فروش / تومان",
-  payment_state: "وضعیت تراکنش",
-};
 function Manage() {
   return (
     <Require staff>
@@ -1296,624 +1193,27 @@ function Manage() {
   );
 }
 function ManageBody() {
-  const {session}=useApp();
-  const [params, setParams] = useSearchParams(),
-    tab = params.get("tab") || "dashboard";
   return (
-    <Page title="مدیریت فروشگاه" kicker="ARKHAM / MANAGEMENT">
-      <div className="admin-layout">
-        <nav className="admin-nav" aria-label="مدیریت">
-          <button className={tab==="design"?"selected":""} onClick={()=>setParams({tab:"design"})}>ظاهر و تم سایت</button>
-          {Object.entries(resourceNames).map(([k, v]) => (
-            <button
-              key={k}
-              className={tab === k ? "selected" : ""}
-              onClick={() => setParams({ tab: k })}
-            >
-              {String(v)}
-            </button>
-          ))}
-          <a href="/django-admin/" target="_blank" rel="noreferrer">
-            مدیریت داخلی / نقش‌ها ↗
-          </a>
-        </nav>
-        <section className="admin-main" key={tab}>
-          {tab === "design" ? (<DesignEditor permissions={session?.user?.permissions||session?.permissions||[]}/>) : tab === "dashboard" ? (
-            <AdminDashboard />
-          ) : tab === "orders" ? (
-            <AdminOrders />
-          ) : tab === "customers" || tab === "audit" ? (
-            <AdminRead name={tab} />
-          ) : (
-            <AdminResource name={tab} />
-          )}
-        </section>
-      </div>
-    </Page>
+    <React.Suspense fallback={<main className="page wrap"><p className="muted">در حال باز کردن پنل مدیریت…</p></main>}>
+      <AdminApp />
+    </React.Suspense>
   );
 }
-function AdminDashboard() {
-  const s = useData("admin/dashboard/");
-  return (
-    <DataState source={s}>
-      {(d) => (
-        <>
-          <p className="notice">
-            گزارش مالی فقط سفارش‌های تأییدشده با پرداخت موفق را محاسبه می‌کند.
-          </p>
-          <div className="stats">
-            {[
-              ["فروش تأییدشده", money(d.paid_revenue)],
-              ["فروش امروز", money(d.today_revenue)],
-              ["سفارش‌ها", fa(d.orders)],
-              ["منتظر پرداخت", fa(d.pending)],
-              ["ارسال‌شده", fa(d.shipped)],
-              ["مشتریان", fa(d.customers)],
-            ].map(([k, v]) => (
-              <div className="panel" key={k}>
-                <span>{k}</span>
-                <strong>{v}</strong>
-              </div>
-            ))}
-          </div>
-          <h2>فروش روزانه / تومان</h2>
-          <Table data={d.daily_sales} />
-          <h2>موجودی رو به اتمام</h2>
-          <Table data={d.low_stock} />
-          <h2>آخرین سفارش‌ها</h2>
-          <Table
-            data={d.recent_orders.map((o: any) => ({
-              id: o.id,
-              status: statuses[o.status],
-              total: money(o.total),
-              created_at: date(o.created_at),
-            }))}
-          />
-        </>
-      )}
-    </DataState>
-  );
-}
-function Table({
-  data,
-  action,
-}: {
-  data: any[];
-  action?: (r: any) => React.ReactNode;
-}) {
-  if (!data?.length) return <Empty title="رکوردی ثبت نشده است" />;
-  const cols = Object.keys(data[0]).filter(
-    (k) => !["password", "items"].includes(k),
-  );
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {cols.map((k) => (
-              <th key={k}>{fieldNames[k] || k}</th>
-            ))}
-            {action && <th>عملیات</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((r, i) => (
-            <tr key={r.id || i}>
-              {cols.map((k) => (
-                <td key={k}>
-                  {[
-                    "revenue",
-                    "price",
-                    "cost",
-                    "sale_price",
-                    "stock",
-                    "reserved",
-                    "weight_g",
-                    "quantity",
-                    "unit_price",
-                    "line_total",
-                    "value",
-                    "minimum",
-                  ].includes(k) && r[k] !== null
-                    ? fa(r[k])
-                    : k === "day"
-                      ? new Date(r[k]).toLocaleDateString("fa-IR")
-                      : typeof r[k] === "number" && k !== "id"
-                        ? fa(r[k])
-                        : typeof r[k] === "boolean"
-                          ? r[k]
-                            ? "بله"
-                            : "خیر"
-                          : typeof r[k] === "object"
-                            ? JSON.stringify(r[k])
-                            : String(r[k] ?? "—")}
-                </td>
-              ))}
-              {action && <td>{action(r)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-function AdminRead({ name }: { name: string }) {
-  const [query, setQuery] = useState(""),
-    [page, setPage] = useState(1),
-    s = useData(
-      "admin/" + name + "/?page=" + page + "&q=" + encodeURIComponent(query),
-    );
-  return (
-    <>
-      <h2>{resourceNames[name]}</h2>
-      {name === "customers" && (
-        <label>
-          جست‌وجوی نام کاربری
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-      )}
-      <DataState source={s}>
-        {(d) => (
-          <>
-            <Table data={rows(d)} />
-            <div className="actions">
-              {d.previous && (
-                <button onClick={() => setPage((p) => p - 1)}>قبلی</button>
-              )}
-              {d.next && (
-                <button onClick={() => setPage((p) => p + 1)}>بعدی</button>
-              )}
-            </div>
-          </>
-        )}
-      </DataState>
-    </>
-  );
-}
-function AdminResource({ name }: { name: string }) {
-  const [page, setPage] = useState(1),
-    src = useData("admin/" + name + "/?page=" + page),
-    [meta, setMeta] = useState<any>(null),
-    [metaErr, setMetaErr] = useState(""),
-    [edit, setEdit] = useState<any>(null),
-    [stock, setStock] = useState<any>(null);
+/** Counts page views for the admin analytics (no cookies, no personal data). */
+function useVisitBeacon() {
+  const location = useLocation();
+  const first = useRef(true);
   useEffect(() => {
-    api("admin/" + name + "/", "OPTIONS")
-      .then((d) => setMeta(d.actions?.POST || {}))
-      .catch((e) => setMetaErr(e.message));
-  }, [name]);
-  return (
-    <>
-      <div className="section-head">
-        <h2>{resourceNames[name]}</h2>
-        {meta && !["reviews", "support"].includes(name) && (
-          <button className="gold" onClick={() => setEdit({})}>
-            ایجاد رکورد +
-          </button>
-        )}
-      </div>
-      <p className="muted">
-        شناسه‌های مرتبط را از فهرست بخش مربوط بردارید. حذف محصولات با
-        غیرفعال‌سازی انجام می‌شود.
-      </p>
-      <ErrorBox message={metaErr} />
-      <DataState source={src}>
-        {(d) => (
-          <>
-            <Table
-              data={rows(d)}
-              action={(r) => (
-                <div className="actions">
-                  <button onClick={() => setEdit(r)}>ویرایش</button>
-                  {name === "variants" && (
-                    <button onClick={() => setStock(r)}>تغییر موجودی</button>
-                  )}
-                </div>
-              )}
-            />
-            <div className="actions">
-              {d.previous && (
-                <button onClick={() => setPage((p) => p - 1)}>قبلی</button>
-              )}
-              {d.next && (
-                <button onClick={() => setPage((p) => p + 1)}>بعدی</button>
-              )}
-            </div>
-          </>
-        )}
-      </DataState>
-      {edit && meta && (
-        <div className="editor panel">
-          <div className="section-head">
-            <h3>{edit.id ? "ویرایش رکورد " + fa(edit.id) : "رکورد جدید"}</h3>
-            <button onClick={() => setEdit(null)}>بستن ×</button>
-          </div>
-          <AdminEditor
-            name={name}
-            initial={edit}
-            meta={meta}
-            done={() => {
-              setEdit(null);
-              src.reload();
-            }}
-          />
-        </div>
-      )}
-      {stock && (
-        <div className="editor panel">
-          <h3>اصلاح موجودی {stock.sku}</h3>
-          <AsyncForm
-            submit={async (d) => {
-              await api("admin/stock/" + stock.id + "/", "POST", {
-                delta: Number(d.delta),
-                reason: d.reason,
-              });
-              setStock(null);
-              src.reload();
-            }}
-          >
-            <label>
-              تغییر موجودی (مثبت یا منفی)
-              <input
-                type="number"
-                name="delta"
-                required
-                min="-100000"
-                max="100000"
-              />
-            </label>
-            <label>
-              دلیل تغییر
-              <input name="reason" required minLength={3} maxLength={200} />
-            </label>
-            <button className="gold">ثبت با سابقه حسابرسی</button>
-            <button type="button" onClick={() => setStock(null)}>
-              انصراف
-            </button>
-          </AsyncForm>
-        </div>
-      )}
-    </>
-  );
-}
-function AdminEditor({
-  name,
-  initial,
-  meta,
-  done,
-}: {
-  name: string;
-  initial: any;
-  meta: any;
-  done: () => void;
-}) {
-  const [err, setErr] = useState(""),
-    [busy, setBusy] = useState(false);
-  const fields = Object.entries(meta).filter(([k, v]: any) => !v.read_only);
-  const jsonFields = ["specifications", "settings", "provinces"];
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setErr("");
-        try {
-          const raw = new FormData(e.currentTarget),
-            data: any = {};
-          let upload = false;
-          for (const [k, v] of fields as any) {
-            const x = raw.get(k);
-            if (v.type === "boolean") {
-              data[k] = x === "on";
-              continue;
-            }
-            if (x instanceof File) {
-              if (x.size) {
-                data[k] = x;
-                upload = true;
-              }
-              continue;
-            }
-            if (x === "" && !v.required) {
-              if (initial.id)
-                data[k] =
-                  v.type === "integer" ||
-                  v.type === "decimal" ||
-                  v.type === "datetime" ||
-                  v.type === "field"
-                    ? null
-                    : "";
-              continue;
-            }
-            if (jsonFields.includes(k))
-              data[k] = JSON.parse(
-                String(x) || (k === "provinces" ? "[]" : "{}"),
-              );
-            else if (
-              v.type === "integer" ||
-              v.type === "decimal" ||
-              ["product", "category"].includes(k)
-            )
-              data[k] = x === "" ? null : Number(x);
-            else data[k] = v.type === "datetime" && x ? String(x) + "Z" : x;
-          }
-          let body: any = data;
-          if (upload) {
-            body = new FormData();
-            Object.entries(data).forEach(([k, v]: any) =>
-              body.append(
-                k,
-                v instanceof File
-                  ? v
-                  : typeof v === "object"
-                    ? JSON.stringify(v)
-                    : String(v),
-              ),
-            );
-          }
-          await api(
-            "admin/" + name + "/" + (initial.id ? initial.id + "/" : ""),
-            initial.id ? "PATCH" : "POST",
-            body,
-          );
-          done();
-        } catch (e: any) {
-          setErr(e.message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <fieldset disabled={busy}>
-        <div className="form-grid">
-          {fields.map(([k, v]: any) => {
-            let val = initial[k];
-            const label = fieldNames[k] || v.label || k;
-            const req = v.required && !initial.id;
-            if (jsonFields.includes(k))
-              return (
-                <label key={k}>
-                  {label}
-                  <textarea
-                    name={k}
-                    dir="ltr"
-                    defaultValue={JSON.stringify(
-                      val ?? (k === "provinces" ? [] : {}),
-                      null,
-                      2,
-                    )}
-                  />
-                </label>
-              );
-            if (v.type === "boolean")
-              return (
-                <label className="check" key={k}>
-                  <input
-                    name={k}
-                    type="checkbox"
-                    defaultChecked={val ?? false}
-                  />
-                  {label}
-                </label>
-              );
-            if (v.choices)
-              return (
-                <label key={k}>
-                  {label}
-                  <select name={k} defaultValue={val || v.choices[0]?.value}>
-                    {v.choices.map((c: any) => (
-                      <option value={c.value} key={c.value}>
-                        {c.display_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              );
-            if (k === "image")
-              return (
-                <label key={k}>
-                  {label}
-                  <input
-                    name={k}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    required={!initial.id}
-                  />
-                  <small>حداکثر ۵ مگابایت، JPEG / PNG / WebP</small>
-                </label>
-              );
-            const multi = [
-              "body",
-              "description",
-              "storage",
-              "message",
-              "text",
-            ].includes(k);
-            return (
-              <label key={k}>
-                {label}
-                {multi ? (
-                  <textarea name={k} defaultValue={val || ""} required={req} />
-                ) : (
-                  <input
-                    name={k}
-                    defaultValue={
-                      v.type === "datetime" && val
-                        ? new Date(val).toISOString().slice(0, 16)
-                        : (val ?? "")
-                    }
-                    required={req}
-                    maxLength={v.max_length}
-                    type={
-                      v.type === "datetime"
-                        ? "datetime-local"
-                        : ["integer", "decimal"].includes(v.type) ||
-                            ["product", "category"].includes(k)
-                          ? "number"
-                          : "text"
-                    }
-                    step="1"
-                  />
-                )}
-                {v.type === "datetime" && (
-                  <small>زمان UTC (ساعت جهانی) وارد کنید.</small>
-                )}
-              </label>
-            );
-          })}
-        </div>
-        <div className="actions">
-          <button className="gold">
-            {busy ? "در حال ذخیره…" : "ذخیره تغییرات"}
-          </button>
-        </div>
-      </fieldset>
-      <ErrorBox message={err} />
-    </form>
-  );
-}
-function AdminOrders() {
-  const [st, setSt] = useState(""),
-    [q, setQ] = useState(""),
-    [page, setPage] = useState(1),
-    src = useData(
-      "admin/orders/?status=" +
-        st +
-        "&q=" +
-        encodeURIComponent(q) +
-        "&page=" +
-        page,
-    ),
-    [edit, setEdit] = useState<any>(null);
-  return (
-    <>
-      <h2>سفارش‌ها</h2>
-      <div className="filters">
-        <label>
-          وضعیت
-          <select
-            value={st}
-            onChange={(e) => {
-              setSt(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">همه</option>
-            {Object.entries(statuses).map(([k, v]) => (
-              <option value={k} key={k}>
-                {String(v)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          شناسه سفارش / نام کاربری
-          <input
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-      </div>
-      <DataState source={src}>
-        {(d) => (
-          <>
-            <Table
-              data={rows(d).map((o: any) => ({
-                id: o.id,
-                status: statuses[o.status],
-                total: money(o.total),
-                payment_state: o.payment_state,
-                created_at: date(o.created_at),
-              }))}
-              action={(r) => (
-                <button
-                  onClick={() =>
-                    setEdit(rows(d).find((o: any) => o.id === r.id))
-                  }
-                >
-                  جزئیات
-                </button>
-              )}
-            />
-            <div className="actions">
-              {d.previous && (
-                <button onClick={() => setPage((p) => p - 1)}>قبلی</button>
-              )}
-              {d.next && (
-                <button onClick={() => setPage((p) => p + 1)}>بعدی</button>
-              )}
-            </div>
-          </>
-        )}
-      </DataState>
-      {edit && (
-        <div className="panel editor">
-          <h3>
-            سفارش <span dir="ltr">{edit.id}</span>
-          </h3>
-          <p>{JSON.stringify(edit.address)}</p>
-          <Table data={edit.items} />
-          <p>مبلغ نهایی: {money(edit.total)}</p>
-          <AsyncForm
-            submit={async (d) => {
-              await api("admin/orders/" + edit.id + "/transition/", "POST", d);
-              setEdit(null);
-              src.reload();
-            }}
-          >
-            <label>
-              وضعیت بعدی
-              <select name="status">
-                {[
-                  ["processing", "آماده‌سازی"],
-                  ["shipped", "ارسال‌شده"],
-                  ["delivered", "تحویل‌شده"],
-                ].map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              کد رهگیری
-              <input
-                name="tracking_code"
-                defaultValue={edit.tracking_code}
-                maxLength={120}
-              />
-            </label>
-            <label>
-              یادداشت داخلی
-              <textarea name="note" maxLength={5000} />
-            </label>
-            <button className="gold">ثبت تغییر وضعیت مجاز</button>
-            <button type="button" onClick={() => setEdit(null)}>
-              بستن
-            </button>
-            <a
-              href={"/api/v1/admin/orders/" + edit.id + "/invoice/"}
-              target="_blank"
-              rel="noreferrer"
-            >
-              صورتحساب ↗
-            </a>
-          </AsyncForm>
-        </div>
-      )}
-    </>
-  );
+    const ref = first.current ? document.referrer : "";
+    first.current = false;
+    const t = setTimeout(() => {
+      fetch("/api/v1/track/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: location.pathname, ref }), keepalive: true, credentials: "same-origin" }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+  }, [location.pathname]);
 }
 function App() {
+  useVisitBeacon();
   const assetSource = useData("assets/");
   const assets = rows(assetSource.data);
   const siteContent = useData("content/");
@@ -1929,7 +1229,7 @@ function App() {
   useEffect(() => {
     refresh().catch((e) => setBootError(e.message));
   }, []);
-  useBootHandoff(session !== null || !!bootError);
+  useBootHandoff((session !== null && (siteContent.data !== null || !!siteContent.error)) || !!bootError);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(""), 5500);
@@ -1959,7 +1259,7 @@ function App() {
     }, "به سبد خرید افزوده شد.");
   return (
     <Context.Provider
-      value={{ session, cart, assets, refresh, refreshCart, run, add }}
+      value={{ session, cart, assets, content: rows(siteContent.data), refresh, refreshCart, run, add }}
     >
       <a className="skip" href="#content">
         رفتن به محتوای اصلی

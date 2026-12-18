@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fa } from "../api";
+import { FINDER_TEXTS, usePageTexts } from "./pageTexts";
 import { useApp } from "../appContext";
 import { HexMark } from "../components/Atelier";
 import { BeeMark } from "../story/Bee";
@@ -8,7 +9,7 @@ import { Icon, type IconName } from "../v8/icons";
 import { weightLabel } from "../v8/Shop";
 import { Flower, HoneyArt } from "./Flora";
 import { allProducts, BUDGETS, COLORS, emptyAnswers, NEEDS, PURPOSES, recommend, TASTES, WEIGHTS, type Answers, type Pick } from "./honey";
-import beeComb from "./assets/bee-comb.webp";
+import beeComb from "./assets/finder-bee.webp";
 
 type Step = { key: keyof Answers; title: string; hint: string; multi: boolean; max?: number };
 export const STEPS: Step[] = [
@@ -96,7 +97,8 @@ export default function HoneyFinder() {
   useEffect(() => { if (step >= 0) top.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [step]);
   const picks = useMemo(() => (products ? recommend(products, answers) : []), [products, answers]);
   const done = step >= STEPS.length;
-  const current = STEPS[step];
+  const T = usePageTexts("page-finder", FINDER_TEXTS);
+  const current = STEPS[step] && { ...STEPS[step], ...T.questions[step] };
   async function save() {
     try { await api("accounts/profile/", "POST", { preferences: answers }); setSaved("سلیقهٔ شما در حساب ذخیره شد."); } catch (e: any) { setSaved(e.message); }
   }
@@ -104,13 +106,13 @@ export default function HoneyFinder() {
     <main className="page finder-page" ref={top as any}>
       {step < 0 && (
         <section className="finder-intro">
-          <div className="fi-media"><img src={beeComb} alt="زنبور عسل روی شان عسل" /><span className="fi-shade" /></div>
+          <div className="fi-media"><img src={beeComb} alt="زنبور راهنمای آرکام به سمت عسل‌ها اشاره می‌کند" /><span className="fi-shade" /></div>
           <div className="fi-copy wrap">
-            <span className="fi-kicker" dir="ltr">ARKHAM · HONEY FINDER</span>
-            <h1 tabIndex={-1}>عسل‌یاب ارکام</h1>
-            <p>شش سؤال کوتاه؛ دربارهٔ کاربرد، طعم، رنگ، وزن و بودجه. از میان {products ? fa(products.length) : "همهٔ"} عسل ارکام، آن‌هایی را پیدا می‌کنیم که برای شما ساخته شده‌اند و نشانتان می‌دهیم از کدام گل آمده‌اند.</p>
+            <span className="fi-kicker">{T.kicker}</span>
+            <h1 tabIndex={-1}>{T.title}</h1>
+            <p>{T.intro}</p>
             <div className="fi-flowers" aria-hidden="true">{["spike", "blossom", "umbel", "pea", "globe"].map((k, i) => <Flower key={k} kind={k} color={["#a77cc9", "#fffdf4", "#f0d35b", "#f2c94c", "#7f8fd8"][i]} seed={k} />)}</div>
-            <button className="gold fi-start" onClick={() => setStep(0)}>شروع کنیم<Icon name="arrow" size={18} /></button>
+            <button className="gold fi-start" onClick={() => setStep(0)}>{T.start}<Icon name="arrow" size={18} /></button>
             <small className="muted">حدود یک دقیقه وقت می‌گیرد.</small>
           </div>
         </section>
@@ -134,9 +136,8 @@ export default function HoneyFinder() {
         <section className="finder-results wrap">
           <header className="fr-head">
             <span className="fr-hex" aria-hidden="true"><HexMark /></span>
-            <span className="fi-kicker" dir="ltr">YOUR HONEY</span>
-            <h2 tabIndex={-1}>این عسل‌ها برای شما انتخاب شدند</h2>
-            <p className="muted">بر پایهٔ پاسخ‌هایتان، از بیشترین تطابق به کمترین.</p>
+            <h2 tabIndex={-1}>{T.results_title}</h2>
+            <p className="muted">{T.results_text}</p>
           </header>
           {error && <p className="error" role="alert">{error}</p>}
           {!products && !error && <p role="status">در حال گشتن میان کندوها…</p>}

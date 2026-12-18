@@ -1,6 +1,6 @@
 /** Scroll coordinates shared by the DOM and one persistent R3F canvas. */
 export type ExperienceState = { progress: number; active: boolean; reduced: boolean; product: number; hasGift?: boolean };
-export const chapters = ['آغاز', 'داستان', 'مجموعه', 'جزئیات', 'بسته‌بندی', 'انتخاب آگاهانه', 'کشف ارکام'];
+export const chapters = ['آغاز', 'داستان', 'مجموعه', 'جزئیات', 'بسته‌بندی', 'انتخاب آگاهانه', 'کشف آرکام'];
 export const clamp = (n:number, lo=0, hi=1) => Math.max(lo, Math.min(hi,n));
 export const smooth = (n:number) => {const x=clamp(n);return x*x*(3-2*x)};
 export function chapterOpacity(progress:number,index:number) {return 1-smooth((Math.abs(progress-index)-.22)/.43)}

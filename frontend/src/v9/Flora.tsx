@@ -92,7 +92,7 @@ export function HoneyArt({ h, name, className = "" }: { h: HoneyProfile; name: s
         </g>
         <rect x="146" y="222" width="108" height="74" rx="6" fill="var(--art-label)" stroke="var(--art-label-edge)" strokeWidth="1" />
         <path d="M200 230l7 4v8l-7 4-7-4v-8z" fill="none" stroke="var(--art-label-ink)" strokeWidth="1" />
-        <text x="200" y="263" textAnchor="middle" fontSize="8.5" letterSpacing="2.4" fill="var(--art-label-ink)" fontFamily="Georgia,serif">ARKHAM</text>
+        <text x="200" y="263" textAnchor="middle" fontSize="8.5" letterSpacing="2.4" fill="var(--art-label-ink)" fontFamily="Georgia,serif">ARKAM</text>
         <text x="200" y="284" textAnchor="middle" fontSize={short.length > 9 ? 12 : 14} fontWeight="700" fill="var(--art-label-ink)" fontFamily="Vazirmatn,sans-serif" direction="rtl">{short}</text>
       </g>
     </svg>

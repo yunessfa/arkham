@@ -1,3 +1,4 @@
+import fallbackArt from "../assets/brand-fallback.webp";
 import { useId, type ReactNode } from "react";
 export function HexMark() {
   return (
@@ -97,14 +98,8 @@ export function BrandedFallback({
   label?: string;
 }) {
   return (
-    <div className="branded-fallback">
-      <HoneyPattern />
-      <BotanicalDecoration />
-      <span dir="ltr">
-        ARKHAM<small>HONEY ATELIER</small>
-      </span>
-      <i />
-      <p>{label}</p>
+    <div className="branded-fallback has-art">
+      <img className="bf-art" src={fallbackArt} alt={label} loading="lazy" decoding="async" />
     </div>
   );
 }
@@ -115,7 +110,7 @@ export function PageHeader({
   children,
 }: {
   title: string;
-  kicker: string;
+  kicker?: string;
   description?: string;
   children?: ReactNode;
 }) {
@@ -124,16 +119,11 @@ export function PageHeader({
       <HoneyPattern />
       <BotanicalDecoration />
       <div className="atelier-header-copy">
-        <span className="eyebrow" dir="ltr">
-          {kicker}
-        </span>
+        {kicker && <span className="eyebrow">{kicker}</span>}
         <h1 tabIndex={-1}>{title}</h1>
         {description && <p>{description}</p>}
         {children}
       </div>
-      <span className="atelier-header-note" dir="ltr">
-        NATURE / HONEY / CRAFT
-      </span>
     </header>
   );
 }

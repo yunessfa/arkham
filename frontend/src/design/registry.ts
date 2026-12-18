@@ -4,7 +4,7 @@ export const palettes = [
   {id:'botanical_ivory',name:'باغِ روشن',en:'BOTANICAL IVORY',note:'عاجی، سبز مریم‌گلی و طلایی ملایم',colors:['#f6f7ed','#e0e7d5','#66764e','#354638']},
   {id:'rose_nectar',name:'شهدِ شکوفه',en:'ROSE NECTAR',note:'کرم، رز خاکی و آجریِ آرام',colors:['#fcf4ec','#eedbd0','#a76751','#513b33']},
   {id:'mineral_sand',name:'شن و آفتاب',en:'MINERAL SAND',note:'سفید گرم، ماسه‌ای و سبز زیتونی',colors:['#faf8f1','#e6e0cf','#837447','#414536']},
-  {id:'noir_hive',name:'کندوِ شب',en:'NOIR HIVE',note:'مشکی، طلاییِ زنبوری و درخشش عسلی برای قالب دوم ارکام',colors:['#0b0b0b','#fbd46d','#ffc24b','#fff9c0']},
+  {id:'noir_hive',name:'کندوِ شب',en:'NOIR HIVE',note:'مشکی، طلاییِ زنبوری و درخشش عسلی برای قالب دوم آرکام',colors:['#0b0b0b','#fbd46d','#ffc24b','#fff9c0']},
 ] as const;
 /** The two site themes offered to visitors and in the panel. Others stay valid for old data. */
 export const THEMES=['golden_gallery','noir_hive'] as const;

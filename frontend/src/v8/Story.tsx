@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { fa, rows } from "../api";
 import { useApp, useData } from "../appContext";
+import { mergeTexts, STORY_TEXTS } from "../v9/pageTexts";
 import { HexMark } from "../components/Atelier";
 import { EditorialPicture } from "../story/EditorialPicture";
 import { BeeMark } from "../story/Bee";
+import { scenes } from "../mascot/Mascot";
 import { Icon, type IconName } from "./icons";
 import { SoftImage, bestVariant } from "./Shop";
 
@@ -34,12 +36,14 @@ const numbers: { value: number; prefix?: string; suffix?: string; display?: stri
   { value: 20, prefix: "≤ ", suffix: "٪", unit: "رطوبت", text: "عسل رسیده معمولاً حداکثر حدود ۲۰ درصد آب دارد؛ رازِ ماندگاری طولانی‌اش." },
 ];
 
-const colors: { name: string; tone: string; a: string; b: string; notes: string; crystal: string }[] = [
-  { name: "اقاقیا", tone: "بسیار روشن", a: "#fbefb8", b: "#e9cf6e", notes: "ملایم، گلی و لطیف", crystal: "دیر شکرک می‌زند" },
-  { name: "گون", tone: "روشن تا طلایی", a: "#f6dc8c", b: "#d9a640", notes: "شیرینِ آرام با عطر کوهستان", crystal: "متوسط" },
-  { name: "آویشن", tone: "کهربایی", a: "#efb85a", b: "#b9741f", notes: "معطر، گیاهی و کمی تند", crystal: "متوسط" },
-  { name: "کُنار", tone: "کهربایی گرم", a: "#e3a24a", b: "#9a5a1a", notes: "پررنگ با ته‌مزهٔ کاراملی", crystal: "کند" },
-  { name: "چندگیاه", tone: "متغیر", a: "#f2c76a", b: "#8c4f17", notes: "هر فصل، ترکیبی تازه از گل‌ها", crystal: "بسته به فصل" },
+// Real Arkam honeys from light to dark; the texts match each product's own page.
+const colors: { slug: string; name: string; tone: string; a: string; b: string; notes: string; crystal: string }[] = [
+  { slug: "orange-blossom", name: "بهارنارنج", tone: "زرد روشن", a: "#fdf0b4", b: "#ecce62", notes: "گلی، عطرآگین و لطیف", crystal: "زود" },
+  { slug: "alfalfa", name: "یونجه", tone: "طلایی روشن", a: "#fae39a", b: "#e0b64a", notes: "ملایم، لطیف و کره‌ای", crystal: "زود" },
+  { slug: "gavan", name: "گون", tone: "زرد کهربایی", a: "#f5cf74", b: "#d0972f", notes: "ملایم با عطر کوهستان", crystal: "متوسط" },
+  { slug: "thyme", name: "آویشن", tone: "کهربایی", a: "#eeb04f", b: "#b56e1b", notes: "گیاهی، معطر و کمی تند", crystal: "متوسط" },
+  { slug: "konar", name: "کُنار", tone: "کهربایی گرم", a: "#dc9239", b: "#8f4e14", notes: "کاراملی، پرمایه و ملایم", crystal: "دیر" },
+  { slug: "zool", name: "زول", tone: "کهربایی تیره", a: "#b8692a", b: "#5c2d0c", notes: "ملایم، گیاهی با پس‌طعم خاص", crystal: "دیر" },
 ];
 
 const truths: { myth: string; fact: string; icon: IconName; warn?: boolean }[] = [
@@ -139,20 +143,25 @@ export default function StoryPage() {
     return () => io.disconnect();
   }, []);
   const story = content.data;
+  const T = mergeTexts(STORY_TEXTS, story?.settings?.texts);
+  const journeyT = journey.map((s, i) => ({ ...s, ...T.journey[i] }));
+  const truthsT = truths.map((t, i) => ({ ...t, ...T.truths[i] }));
+  const ritualT = ritual.map((r, i) => ({ ...r, ...T.ritual[i] }));
   const paragraphs: string[] = String(story?.body || "").split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !p.includes("روایت نمایشی"));
   const custom = assets?.find((x: any) => x.key === "story-image");
   const customImage = custom?.image && !String(custom.image).split("/").pop()?.startsWith("demo-");
   const picks = rows(products.data).slice(0, 3);
+  const field = ["story-photo-1", "story-photo-2", "story-photo-3"].map((k) => assets?.find((x: any) => x.key === k)).filter((x: any) => x?.image);
   return (
     <main className="story-v8" ref={page}>
       <div className="story-progress" aria-hidden="true" />
       <section className="sv-cover">
-        <div className="sv-cover-media">{customImage ? <img src={custom.image} alt={custom.alt || ""} /> : <EditorialPicture kind="meadow" alt="کندوها در دامنهٔ کوهستان؛ تصویر مفهومی" eager sizes="100vw" />}</div>
+        <div className="sv-cover-media">{customImage ? <img src={custom.image} alt={custom.alt || ""} /> : <img className="sv-younes" src={scenes.storyCover} alt="یونس، زنبوردار آرکام، با زنبور آرکام روی شانه‌اش در زنبورستان" fetchPriority="high" />}</div>
         <div className="sv-cover-shade" />
         <div className="sv-cover-copy wrap">
-          <span className="sv-kicker" dir="ltr">THE ARKHAM STORY</span>
-          <h1 tabIndex={-1}><span className="sv-line">از گل</span> <span className="sv-line">تا قاشق؛</span> <em className="sv-line">سفرِ یک قطره عسل.</em></h1>
-          <p className="sv-lede">قصهٔ ما از کوهستان شروع می‌شود؛ جایی که هزاران زنبور هر روز پرواز می‌کنند تا چند قطره شهد را به خانه برسانند. چند دقیقه همراهمان باشید.</p>
+          <span className="sv-kicker">داستان آرکام</span>
+          <h1 tabIndex={-1}><span className="sv-line">{T.cover_line1}</span> <span className="sv-line">{T.cover_line2}</span> <em className="sv-line">{T.cover_em}</em></h1>
+          <p className="sv-lede">{T.cover_lede}</p>
           <a className="sv-scroll" href="#journey"><span className="sv-scroll-bee"><BeeMark /></span>شروع سفر</a>
         </div>
       </section>
@@ -161,17 +170,17 @@ export default function StoryPage() {
       <section className="sv-journey wrap" id="journey" ref={path}>
         <header className="sv-head" data-reveal="heading">
           <span className="sv-index" dir="ltr">01</span>
-          <h2>سفرِ یک قطره</h2>
-          <p>پیش از آن‌که عسل به شیشه برسد، پنج ایستگاه را پشت سر می‌گذارد.</p>
+          <h2>{T.journey_title}</h2>
+          <p>{T.journey_text}</p>
         </header>
         <div className="sv-journey-grid">
           <div className="sv-journey-visual" aria-hidden="true">
-            {(["bee", "meadow", "comb"] as const).map((k) => <div key={k} className={"sv-jv-frame" + (journey[step]?.pic === k ? " is-on" : "")}><EditorialPicture kind={k} alt="" /></div>)}
+            {(["bee", "meadow", "comb"] as const).map((k) => <div key={k} className={"sv-jv-frame" + (journeyT[step]?.pic === k ? " is-on" : "")}><EditorialPicture kind={k} alt="" /></div>)}
             <span className="sv-jv-count" dir="ltr">{String(step + 1).padStart(2, "0")} / 05</span>
           </div>
           <ol className="sv-steps">
             <span className="sv-path" aria-hidden="true"><i /></span>
-            {journey.map((s, i) => (
+            {journeyT.map((s, i) => (
               <li key={s.n} data-step={i} className={i <= step ? "is-lit" : ""}>
                 <span className="sv-node" aria-hidden="true"><HexMark /></span>
                 <span className="sv-step-n" dir="ltr">{s.n}</span>
@@ -185,7 +194,7 @@ export default function StoryPage() {
 
       <section className="sv-numbers" id="numbers">
         <div className="wrap">
-          <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">02</span><h2>عسل، به زبان عدد</h2><p>چند عدد که هر قاشق را ارزشمندتر می‌کند.</p></header>
+          <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">02</span><h2>{T.numbers_title}</h2><p>{T.numbers_text}</p></header>
           <div className="sv-number-grid">
             {numbers.map((x) => (
               <div className="sv-number" key={x.unit} data-reveal="card">
@@ -202,40 +211,54 @@ export default function StoryPage() {
       <section className="sv-letter wrap" id="letter">
         <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">03</span><h2>{story?.title || "حرف ما"}</h2></header>
         <div className="sv-letter-grid">
-          <figure className="sv-letter-photo" data-reveal="image"><EditorialPicture kind="bee" alt="زنبور روی شکوفه؛ تصویر مفهومی" /><figcaption dir="ltr">FIELD NOTE · ARKHAM</figcaption></figure>
+          <figure className="sv-letter-photo" data-reveal="image"><img className="sv-note-img" src={scenes.storyNote} alt="زنبور آرکام کنار شیشهٔ عسل یادداشت می‌نویسد" loading="lazy" /></figure>
           <div className="sv-letter-copy">
             {paragraphs[0] && <blockquote data-reveal="heading"><span aria-hidden="true">«</span>{paragraphs[0]}<span aria-hidden="true">»</span></blockquote>}
             {paragraphs.slice(1).map((p, i) => <p key={i} data-reveal="heading">{p}</p>)}
-            {!paragraphs.length && <p>ارکام از یک باور ساده شروع شد: عسل خوب، حوصله می‌خواهد. حوصلهٔ زنبور، حوصلهٔ فصل‌ها و حوصلهٔ ما برای این‌که هر شیشه را درست به دستتان برسانیم.</p>}
-            <span className="sv-sign">— ارکام <i><BeeMark /></i></span>
+            {!paragraphs.length && <p>آرکام از یک باور ساده شروع شد: عسل خوب، حوصله می‌خواهد. حوصلهٔ زنبور، حوصلهٔ فصل‌ها و حوصلهٔ ما برای این‌که هر شیشه را درست به دستتان برسانیم.</p>}
+            <span className="sv-sign">— آرکام <i><BeeMark /></i></span>
           </div>
         </div>
+        {field.length > 0 && (
+          <div className="sv-field" aria-label="عکس‌هایی از زنبورستان آرکام">
+            {field.map((x: any) => (
+              <figure key={x.key}><img src={x.image} alt={x.alt || ""} loading="lazy" decoding="async" /><figcaption>{x.alt}</figcaption></figure>
+            ))}
+          </div>
+        )}
+        {field.length > 0 && <p className="sv-field-more"><Link to="/journal/migratory-beekeeping">کوچ زنبورها: چرا کندوهای آرکام جابه‌جا می‌شوند؟</Link></p>}
       </section>
 
       <section className="sv-colors" id="colors">
         <div className="wrap">
-          <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">04</span><h2>رنگ عسل، نقشهٔ گل‌هاست</h2><p>هر گل، رنگ و طعم خودش را به عسل می‌دهد. برای دیدن همه، بکشید.</p></header>
+          <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">04</span><h2>{T.colors_title}</h2><p>{T.colors_text}</p></header>
         </div>
-        <div className="sv-color-rail" tabIndex={0} aria-label="راهنمای رنگ و طعم عسل‌ها">
-          {colors.map((c, i) => (
-            <article className="sv-color" key={c.name} style={{ "--a": c.a, "--b": c.b, "--i": i } as any}>
-              <span className="sv-swatch" aria-hidden="true"><i /></span>
-              <h3>{c.name}</h3>
-              <dl>
-                <div><dt>رنگ</dt><dd>{c.tone}</dd></div>
-                <div><dt>طعم</dt><dd>{c.notes}</dd></div>
-                <div><dt>شکرک</dt><dd>{c.crystal}</dd></div>
-              </dl>
-            </article>
-          ))}
+        <div className="wrap">
+          <div className="sv-scale" aria-hidden="true"><span>روشن‌تر</span><i /><span>تیره‌تر</span></div>
+          <ul className="sv-color-grid">
+            {colors.map((c) => (
+              <li key={c.slug}>
+                <Link className="sv-tone" to={"/products/" + c.slug} style={{ "--a": c.a, "--b": c.b } as any}>
+                  <span className="sv-tone-fill" aria-hidden="true" />
+                  <span className="sv-tone-body">
+                    <strong>عسل {c.name}</strong>
+                    <span className="sv-tone-row"><em>رنگ</em><b>{c.tone}</b></span>
+                    <span className="sv-tone-row"><em>طعم</em><b>{c.notes}</b></span>
+                    <span className="sv-tone-row"><em>شکرک</em><b>{c.crystal}</b></span>
+                    <span className="sv-tone-go">دیدن این عسل</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
         <small className="sv-note wrap">رنگ و طعم هر برداشت به فصل، منطقه و ترکیب گل‌ها بستگی دارد. این راهنما کلی است، نه مشخصات یک محصول خاص.</small>
       </section>
 
       <section className="sv-truths wrap" id="truths">
-        <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">05</span><h2>عسل طبیعی؛ باور یا واقعیت؟</h2><p>روی هر کارت بزنید تا واقعیت را ببینید.</p></header>
+        <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">05</span><h2>{T.truths_title}</h2><p>{T.truths_text}</p></header>
         <div className="sv-truth-grid">
-          {truths.map((t, i) => (
+          {truthsT.map((t, i) => (
             <button key={t.myth} className={"sv-truth" + (flipped === i ? " is-flipped" : "") + (t.warn ? " is-warn" : "")} aria-pressed={flipped === i} onClick={() => setFlipped(flipped === i ? null : i)} data-reveal="card">
               <span className="sv-truth-inner">
                 <span className="sv-truth-face front"><small>باور رایج</small><strong>{t.myth}</strong><span className="sv-flip">دیدن واقعیت <Icon name="arrow" size={16} /></span></span>
@@ -248,14 +271,14 @@ export default function StoryPage() {
 
       <section className="sv-ritual" id="ritual">
         <div className="wrap">
-          <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">06</span><h2>چطور نگهش داریم؟</h2><p>عسل اگر درست نگه‌داری شود، سال‌ها طعمش را حفظ می‌کند.</p></header>
-          <div className="sv-ritual-grid">{ritual.map((r) => <div className="sv-ritual-item" key={r.title} data-reveal="card"><span><Icon name={r.icon} size={26} /></span><h3>{r.title}</h3><p>{r.text}</p></div>)}</div>
+          <header className="sv-head" data-reveal="heading"><span className="sv-index" dir="ltr">06</span><h2>{T.ritual_title}</h2><p>{T.ritual_text}</p></header>
+          <div className="sv-ritual-grid">{ritualT.map((r) => <div className="sv-ritual-item" key={r.title} data-reveal="card"><span><Icon name={r.icon} size={26} /></span><h3>{r.title}</h3><p>{r.text}</p></div>)}</div>
         </div>
       </section>
 
       <section className="sv-finale wrap">
         <span className="sv-finale-hex" aria-hidden="true"><HexMark /></span>
-        <h2 data-reveal="heading">حالا نوبت شماست<br /><em>که طعمِ خودتان را پیدا کنید.</em></h2>
+        <h2 data-reveal="heading">{T.finale_title}<br /><em>{T.finale_em}</em></h2>
         {picks.length > 0 && (
           <div className="sv-picks">
             {picks.map((p: any) => { const v = bestVariant(p); return (
@@ -268,7 +291,7 @@ export default function StoryPage() {
         )}
         <div className="sv-finale-actions">
           <Link className="button gold" to="/products">رفتن به فروشگاه</Link>
-          <Link className="text-button" to="/journal">خواندن مجلهٔ ارکام</Link>
+          <Link className="text-button" to="/journal">خواندن مجلهٔ آرکام</Link>
         </div>
       </section>
     </main>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, fa, money, rows } from "../api";
+import { COMMON_TEXTS, usePageTexts } from "../v9/pageTexts";
 import { useApp, useData } from "../appContext";
 import { BrandedFallback, HexMark } from "../components/Atelier";
 import { ImageZoom } from "../motion/Motion";
@@ -124,10 +125,11 @@ export function ProductCard({ product: p, index = 0 }: { product: any; index?: n
 }
 
 /* --------------------------------------------------------- collection page */
-const SORTS: [string, string][] = [["recommended", "پیشنهاد ارکام"], ["newest", "جدیدترین"], ["bestselling", "پرفروش‌ترین"], ["price", "ارزان‌ترین"], ["-price", "گران‌ترین"]];
+const SORTS: [string, string][] = [["recommended", "پیشنهاد آرکام"], ["newest", "جدیدترین"], ["bestselling", "پرفروش‌ترین"], ["price", "ارزان‌ترین"], ["-price", "گران‌ترین"]];
 const FILTER_KEYS = ["min_price", "max_price", "weight", "available", "sale"];
 
 export function CollectionPage() {
+  const T = usePageTexts("page-common", COMMON_TEXTS);
   const { slug } = useParams();
   const [params, setParams] = useSearchParams();
   const categories = useData("categories/");
@@ -169,11 +171,10 @@ export function CollectionPage() {
   return (
     <main className="page wrap shop-page">
       <header className="shop-hero">
-        <span className="shop-hero-kicker" dir="ltr">{category ? "THE COLLECTION" : "THE ARKHAM COLLECTION"}</span>
-        <h1 tabIndex={-1}>{category ? category.name : "مجموعهٔ عسل ارکام"}</h1>
-        <p>{category?.description ? cleanText(category.description) : "هر شیشه، یک فصل از کوهستان. بر اساس طعم، وزن یا مناسبت انتخاب کنید."}</p>
+        <h1 tabIndex={-1}>{category ? category.name : T.shop_title}</h1>
+        <p>{category?.description ? cleanText(category.description).split(/\n\s*\n/)[0] : T.shop_text}</p>
         <span className="shop-hero-hex" aria-hidden="true"><HexMark /></span>
-        <Link className="shop-finder" to="/honey-finder"><Icon name="search" size={18} />نمی‌دانید کدام؟ عسل‌یاب را امتحان کنید</Link>
+        <Link className="shop-finder" to="/honey-finder"><Icon name="search" size={18} />{T.shop_finder}</Link>
       </header>
       <div className="shop-toolbar">
         <div className="shop-search">
@@ -212,6 +213,12 @@ export function CollectionPage() {
           <p>فیلترها را کمتر کنید یا عبارت دیگری جست‌وجو کنید.</p>
           <button className="gold" onClick={() => { setSearch(""); setParams(new URLSearchParams(), { replace: true }); }}>نمایش همهٔ محصولات</button>
         </div>
+      )}
+      {category && cleanText(category.description).split(/\n\s*\n/).length > 1 && (
+        <section className="shop-about">
+          <h2>دربارهٔ {category.name}</h2>
+          {cleanText(category.description).split(/\n\s*\n/).slice(1).map((x: string, i: number) => <p key={i}>{x.trim()}</p>)}
+        </section>
       )}
       <FilterSheet open={sheet} onClose={() => setSheet(false)} params={params} apply={(changes) => { update(changes); setSheet(false); }} />
     </main>
@@ -306,7 +313,10 @@ function Accordion({ title, children, open = false }: { title: string; children:
 
 function ProductBody({ p }: { p: any }) {
   const { add, run, session } = useApp();
-  const [variantId, setVariantId] = useState(bestVariant(p)?.id);
+  const [variantId, setVariantId] = useState(() => {
+    const want = new URLSearchParams(window.location.search).get("variant");
+    return p.variants.find((x: any) => String(x.id) === want)?.id ?? bestVariant(p)?.id;
+  });
   const [qty, setQty] = useState(1), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [more, setMore] = useState(false);
   const v = p.variants.find((x: any) => x.id === variantId);
   const reviews = useData("reviews/?product=" + p.id);
@@ -316,8 +326,17 @@ function ProductBody({ p }: { p: any }) {
   const items = rows(benefits.data).find((b: any) => b.key === "benefits")?.settings?.items;
   const description = cleanText(p.description);
   const honey = profileOf(p);
+  const guide = p.specifications?._guide;
   const paragraphs = description.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
-  const others = [...rows(related.data), ...rows(fallback.data)].filter((x: any, i, a) => x.id !== p.id && a.findIndex((y: any) => y.id === x.id) === i).slice(0, 4);
+  const others = [...rows(related.data), ...rows(fallback.data)].filter((x: any, i, a) => x.id !== p.id && a.findIndex((y: any) => y.id === x.id) === i && (x.variants || []).some((v: any) => v.available > 0)).slice(0, 4);
+  const articles = useData("articles/");
+  const reading = useMemo(() => {
+    const all = rows(articles.data);
+    const word = String(honey?.flower || "").split(" ")[0];
+    const features = (a: any) => (a.blocks || []).some((b: any) => b.type === "product" && b.slug === p.slug);
+    const named = (a: any) => !!word && String(a.title || "").includes(word);
+    return [...all.filter(features), ...all.filter((a: any) => !features(a) && named(a)), ...all.filter((a: any) => !features(a) && !named(a))].slice(0, 3);
+  }, [articles.data, p.slug, honey?.flower]);
   const buyRef = useRef<HTMLDivElement>(null), [docked, setDocked] = useState(false);
   useEffect(() => { setQty(1); }, [variantId]);
   useEffect(() => {
@@ -390,6 +409,20 @@ function ProductBody({ p }: { p: any }) {
                 <dl className="spec-list">{visibleSpecs(p).map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{String(val)}</dd></div>)}</dl>
               </Accordion>
             )}
+            {guide && (
+              <Accordion title="راهنمای چشیدن و مصرف">
+                <div className="pdp-guide">
+                  {guide.taste && <><h3>طعم، رنگ و بافت</h3><p>{guide.taste}</p></>}
+                  {guide.for && <><h3>برای چه کسی مناسب است؟</h3><p>{guide.for}</p></>}
+                  {Array.isArray(guide.use) && guide.use.length > 0 && <><h3>چطور بخوریم؟</h3><ul>{guide.use.map((x: string) => <li key={x}>{x}</li>)}</ul></>}
+                </div>
+              </Accordion>
+            )}
+            {Array.isArray(guide?.faq) && guide.faq.length > 0 && (
+              <Accordion title="پرسش‌های کوتاه">
+                <div className="pdp-faq">{guide.faq.map((f: any) => <div key={f.q}><h3>{f.q}</h3><p>{f.a}</p></div>)}</div>
+              </Accordion>
+            )}
             {p.storage && <Accordion title="نگهداری و مصرف"><p>{cleanText(p.storage)}</p><p className="muted">بلوری‌شدن (شکرک) عسل طبیعی است؛ برای روان‌شدن، ظرف را در آب ولرم (نه داغ) بگذارید.</p></Accordion>}
             <Accordion title={"نظر خریداران" + (rows(reviews.data).length ? " (" + fa(rows(reviews.data).length) + ")" : "")}>
               {rows(reviews.data).length ? rows(reviews.data).map((r: any) => (
@@ -405,6 +438,19 @@ function ProductBody({ p }: { p: any }) {
         <section className="pdp-related">
           <div className="pdp-related-head"><h2>شاید این‌ها را هم دوست داشته باشید</h2><Link className="text-button" to="/products">همهٔ محصولات</Link></div>
           <div className="shop-grid is-rail">{others.map((x: any, i: number) => <ProductCard key={x.id} product={x} index={i} />)}</div>
+        </section>
+      )}
+      {reading.length > 0 && (
+        <section className="pdp-related pdp-reading">
+          <div className="pdp-related-head"><h2>بخوانید</h2><Link className="text-button" to="/journal">مجلهٔ آرکام</Link></div>
+          <div className="pdp-reading-list">
+            {reading.map((a: any) => (
+              <Link key={a.slug} to={"/journal/" + a.slug} className="pdp-reading-item">
+                {a.cover ? <img src={a.cover} alt={a.cover_alt || a.title} loading="lazy" decoding="async" /> : <span className="pdp-reading-ph" aria-hidden="true" />}
+                <span><strong>{a.title}</strong><small>{a.excerpt}</small></span>
+              </Link>
+            ))}
+          </div>
         </section>
       )}
       <div className={"buy-dock" + (docked ? " is-visible" : "")} aria-hidden={!docked} inert={!docked ? true : undefined}>

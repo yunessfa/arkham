@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from store.catalog import HONEYS
@@ -18,7 +18,7 @@ class CatalogTests(TestCase):
         self.assertFalse(SiteContent.objects.get(key="demo-notice").published)
         thyme = Product.objects.get(slug="thyme")
         self.assertEqual(thyme.specifications["_honey"]["flower"], "آویشن")
-        self.assertEqual(SiteContent.objects.get(key="contact").settings["email"], "info@arkham.ir")
+        self.assertEqual(SiteContent.objects.get(key="contact").settings["email"], "info@arkam.shop")
         # Owner edits survive the next deploy.
         Variant.objects.filter(product=thyme).update(price=999000)
         call_command("load_catalog", verbosity=0)
@@ -40,6 +40,7 @@ class ProfileTests(TestCase):
     def setUp(self):
         self.c = APIClient(enforce_csrf_checks=False)
 
+    @override_settings(SMS_PROVIDER="disabled")  # with SMS login on, a mobile number needs a code (test_security)
     def test_register_with_mobile_and_no_email(self):
         r = self.c.post("/api/v1/accounts/register/", {"username": "۰۹۱۲۳۴۵۶۷۸۹", "first_name": "مریم", "password": "Golden-Hive-2026!"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
@@ -80,9 +81,9 @@ class SeoTests(TestCase):
     def test_home_has_brand_schema_and_crawlable_catalogue(self):
         r = self.client.get("/")
         self.assertContains(r, '"@type": "Organization"')
-        self.assertContains(r, "info@arkham.ir")
+        self.assertContains(r, "info@arkam.shop")
         self.assertContains(r, 'href="/products/thyme"')
-        self.assertNotContains(r, "telephone")
+        self.assertContains(r, '"telephone": "+98-51-34620297"')
 
     def test_product_and_faq_schema(self):
         self.assertContains(self.client.get("/products/konar"), '"@type": "BreadcrumbList"')

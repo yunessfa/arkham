@@ -6,7 +6,8 @@ from django.db import transaction, connection
 from django.db.models import Q, F, Min, Case, When, DecimalField, Sum, Count
 from django.shortcuts import redirect, get_object_or_404
 from django.http import JsonResponse, HttpResponse
-from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect
+from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect, csrf_exempt
+from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from django.utils.decorators import method_decorator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import viewsets, status, permissions, serializers
@@ -22,6 +23,7 @@ from .serializers import *
 from .services import *
 from .payments import GatewayUnavailable, GatewayRejected
 from .text import search_variants
+from . import integrations
 from .iran import PROVINCES
 from .sms import enabled as sms_enabled
 from django.conf import settings
@@ -177,9 +179,12 @@ class ContentView(PublicRead):
 
 
 class ArticleView(PublicRead):
-    queryset = Article.objects.filter(published=True).order_by("-updated_at")
+    queryset = Article.objects.none()  # only tells the API docs which model this is
     serializer_class = ArticleSerializer
     lookup_field = "slug"
+
+    def get_queryset(self):
+        return Article.live()
 
 
 class ShippingView(PublicRead):
@@ -203,12 +208,13 @@ class SessionView(APIView):
                         "username": u.username,
                         "first_name": u.first_name,
                         "is_staff": u.is_staff,
+                        "is_superuser": u.is_superuser,
                         "permissions": sorted(u.get_all_permissions()),
                     }
                     if u.is_authenticated
                     else None
                 ),
-                "payment_provider": settings.PAYMENT_PROVIDER,
+                "payment_provider": integrations.payment_provider(),
                 "development": settings.DEBUG,
                 "phone_login": sms_enabled(),
                 "demo_mode": settings.DEMO_MODE or SiteContent.objects.filter(key="demo-notice", published=True).exists(),
@@ -239,32 +245,23 @@ class AuthView(APIView):
         elif kind == "login":
             s = LoginSerializer(data=r.data)
             s.is_valid(raise_exception=True)
-            # Account-keyed limiter in addition to the remote-IP throttle.
-            import hashlib
+            # Failures are counted in store.auth (shared with /django-admin/), besides the address throttle.
+            from .auth import blocked
 
-            k = (
-                "login:"
-                + hashlib.sha256(
-                    s.validated_data["username"].lower().encode()
-                ).hexdigest()
-            )
-            if cache.get(k, 0) >= 10:
+            if blocked(r, s.validated_data["username"]):
                 return Response(
                     {"error": "تلاش‌های ورود بیش از حد مجاز است؛ بعداً تلاش کنید."},
                     status=429,
                 )
             user = authenticate(r, **s.validated_data)
             if not user:
-                cache.add(k, 0, 900)
-                cache.incr(k)
                 return Response(
                     {"error": "نام کاربری یا رمز عبور درست نیست."}, status=400
                 )
-            cache.delete(k)
         else:
             return Response(status=404)
         merge_cart(user, old)
-        login(r, user)
+        login(r, user, backend="django.contrib.auth.backends.ModelBackend")
         return Response({"ok": True})
 
 
@@ -364,6 +361,7 @@ class OrderView(viewsets.ReadOnlyModelViewSet):
         s = CheckoutSerializer(data=r.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data
+        release_expired_orders()
         o = create_order(
             r.user,
             cart_for(r),
@@ -417,19 +415,81 @@ def invoice_response(o):
 
 
 class Callback(APIView):
+    """Zarinpal sends the buyer back here with ?Authority=...&Status=OK|NOK.
+
+    The browser's Status is never trusted on its own: the payment is always verified with Zarinpal.
+    Only a definite refusal from Zarinpal marks the attempt failed (the buyer may then pay again);
+    an unreachable gateway or an internal mismatch leaves it for reconciliation.
+    """
+
     permission_classes = [permissions.AllowAny]
 
     def get(self, r):
         a = r.query_params.get("Authority", "")
-        p = Payment.objects.filter(authority=a, provider="zarinpal").first()
+        bank_status = r.query_params.get("Status", "")
+        p = Payment.objects.filter(authority=a, provider="zarinpal").first() if a else None
         if not p:
-            return Response({"error": "تراکنش معتبر نیست."}, status=400)
-        # Status in the browser is deliberately not trusted. Remote verification is authoritative.
+            return redirect("/account?payment=invalid")
+        order_url = "/orders/" + str(p.order_id)
         try:
-            o = settle_payment(a)
-        except (GatewayUnavailable, GatewayRejected):
-            return redirect("/account?payment=unverified")
-        return redirect("/orders/" + str(o.pk))
+            settle_payment(a)
+        except GatewayUnavailable:
+            return redirect(order_url + "?payment=unverified")
+        except GatewayRejected:
+            with transaction.atomic():
+                q = Payment.objects.select_for_update().get(pk=p.pk)
+                if q.state not in ("succeeded",):
+                    q.state = "failed"
+                    q.save(update_fields=["state"])
+            return redirect(order_url + "?payment=" + ("cancelled" if bank_status != "OK" else "failed"))
+        except (serializers.ValidationError, DjangoValidationError):
+            return redirect(order_url + "?payment=unverified")
+        return redirect(order_url + "?payment=success")
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class SepCallback(APIView):
+    """SEP posts the bank result here (form data). The browser result is never trusted on its own:
+    only a successful VerifyTransaction with a matching amount marks the order as paid."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    parser_classes = [FormParser, MultiPartParser, JSONParser]
+
+    def handle(self, data):
+        token = str(data.get("Token", "") or data.get("token", ""))
+        state = str(data.get("State", "") or data.get("state", ""))
+        refnum = str(data.get("RefNum", "") or data.get("refNum", ""))
+        p = Payment.objects.filter(authority=token, provider="sep").select_related("order").first() if token else None
+        if not p:
+            return redirect("/account?payment=invalid")
+        order_url = "/orders/" + str(p.order_id)
+        if state != "OK" or not refnum:
+            with transaction.atomic():
+                q = Payment.objects.select_for_update().get(pk=p.pk)
+                if q.state == "pending":
+                    q.state = "failed"
+                    q.save(update_fields=["state"])
+            reason = "cancelled" if state in ("CanceledByUser", "SessionIsNull") else "failed"
+            return redirect(order_url + "?payment=" + reason)
+        try:
+            settle_payment(token, None, refnum)
+        except GatewayUnavailable:
+            return redirect(order_url + "?payment=unverified")
+        except (GatewayRejected, serializers.ValidationError, DjangoValidationError):
+            with transaction.atomic():
+                q = Payment.objects.select_for_update().get(pk=p.pk)
+                if q.state != "succeeded":
+                    q.state = "failed"
+                    q.save(update_fields=["state"])
+            return redirect(order_url + "?payment=failed")
+        return redirect(order_url + "?payment=success")
+
+    def post(self, r):
+        return self.handle(r.data)
+
+    def get(self, r):
+        return self.handle(r.query_params)
 
 
 class ReviewView(viewsets.ModelViewSet):
@@ -544,7 +604,17 @@ class ModelPermissions(permissions.DjangoModelPermissions):
 
 class AdminModelView(viewsets.ModelViewSet):
     permission_classes = [ModelPermissions]
-    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
+
+    def destroy(self, r, *args, **kwargs):
+        # Only product photos can be deleted from the panel; everything else is deactivated instead.
+        if self.get_queryset().model is not ProductImage:
+            return Response(status=405)
+        obj = self.get_object()
+        audit(r.user, "admin.deleted", obj, {"product": obj.product_id})
+        obj.image.delete(save=False)
+        obj.delete()
+        return Response(status=204)
 
     def create(self, r, *args, **kwargs):
         if self.get_queryset().model in [Review, SupportMessage]:
@@ -578,6 +648,111 @@ ADMIN_MODELS = {
     "reviews": (Review, ("product", "user", "rating", "text", "created_at")),
     "support": (SupportMessage, ("name", "email", "message", "created_at")),
 }
+
+
+def _to_latin_digits(v):
+    return str(v or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+
+
+class ComingSoonSettings(APIView):
+    """On/off switch for the story-style 'coming soon' page shown to visitors (staff still see the site)."""
+
+    permission_classes = [permissions.IsAdminUser]
+
+    def _obj(self):
+        obj, _ = SiteContent.objects.get_or_create(key="coming-soon", defaults={"title": "به‌زودی", "settings": {"enabled": False}, "published": False})
+        return obj
+
+    def get(self, r):
+        return Response({"enabled": bool((self._obj().settings or {}).get("enabled"))})
+
+    def patch(self, r):
+        if not r.user.has_perm("store.change_sitecontent"):
+            return Response(status=403)
+        obj = self._obj()
+        st = dict(obj.settings or {})
+        st["enabled"] = bool(r.data.get("enabled"))
+        obj.settings = st
+        obj.save(update_fields=["settings"])
+        audit(r.user, "coming_soon.updated", obj, {"enabled": st["enabled"]})
+        return Response({"enabled": st["enabled"]})
+
+
+class ContactSettings(APIView):
+    """Contact details shown in the footer, the contact page, schema.org data and policy texts.
+
+    Changing the phone here also rewrites the old number inside published page texts
+    (contact, terms, shipping, privacy, FAQ…), so the site never shows two different numbers.
+    """
+
+    permission_classes = [permissions.IsAdminUser]
+    FIELDS = ("phone", "phone_hours", "email", "instagram", "footer_text", "address")
+
+    def _obj(self):
+        obj, _ = SiteContent.objects.get_or_create(key="contact", defaults={"title": "تماس", "settings": {}, "published": True})
+        return obj
+
+    def get(self, r):
+        s = self._obj().settings or {}
+        from .web import contact_phone
+        return Response({
+            "phone": contact_phone(),
+            "phone_hours": s.get("phone_hours") or "",
+            "email": s.get("email") or "info@arkam.shop",
+            "instagram": s.get("instagram") or "arkam.honey",
+            "footer_text": s.get("footer_text") or "",
+            "address": s.get("address") or "",
+        })
+
+    def patch(self, r):
+        if not r.user.has_perm("store.change_sitecontent"):
+            return Response(status=403)
+        d = r.data
+        phone = "".join(ch for ch in _to_latin_digits(d.get("phone")) if ch.isdigit())
+        if phone.startswith("98") and len(phone) == 12:
+            phone = "0" + phone[2:]
+        if not (len(phone) == 11 and phone.startswith("0") and phone[1] != "0"):
+            raise serializers.ValidationError({"phone": "شماره را کامل با کد شهر یا ۰۹ وارد کنید؛ مثل ۰۵۱۳۴۶۲۰۲۹۷ یا ۰۹۱۲۱۲۳۴۵۶۷ (۱۱ رقم)."})
+        email = serializers.EmailField(max_length=120).run_validation(d.get("email"))
+        insta = str(d.get("instagram") or "").strip().lstrip("@")
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9._]{2,30}", insta):
+            raise serializers.ValidationError({"instagram": "نام کاربری اینستاگرام فقط حروف انگلیسی، عدد، نقطه و _ دارد."})
+        hours = serializers.CharField(max_length=200, allow_blank=True, required=False).run_validation(str(d.get("phone_hours") or "").strip())
+        footer = serializers.CharField(max_length=300, allow_blank=True, required=False).run_validation(str(d.get("footer_text") or "").strip())
+        address = serializers.CharField(max_length=300, allow_blank=True, required=False).run_validation(" ".join(str(d.get("address") or "").split())) if "address" in d else None
+        from .web import contact_phone, phone_display
+        with transaction.atomic():
+            obj = SiteContent.objects.select_for_update().get(pk=self._obj().pk)
+            old = contact_phone()
+            old_email = (obj.settings or {}).get("email") or "info@arkam.shop"
+            st = dict(obj.settings or {})
+            st.update({"phone": phone, "phone_hours": hours, "email": email, "instagram": insta, "footer_text": footer})
+            if address is not None:
+                st["address"] = address
+            socials = [x for x in st.get("socials") or [] if "instagram.com" not in str(x.get("url", ""))]
+            st["socials"] = [{"url": "https://instagram.com/" + insta, "label": "اینستاگرام"}] + socials
+            obj.settings = st
+            obj.save(update_fields=["settings"])
+            changed = []
+            pairs = []
+            if old != phone:
+                # also the spaced mobile form older texts may contain ("۰۹۳۸ ۷۸۹ ۲۱۶۱")
+                spaced = (old[:4] + " " + old[4:7] + " " + old[7:]).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+                pairs += [(phone_display(old), phone_display(phone)), (spaced, phone_display(phone)), (old, phone)]
+            if old_email.lower() != email.lower():
+                pairs.append((old_email, email))
+            if pairs:
+                for c in SiteContent.objects.select_for_update().exclude(body=""):
+                    body = c.body
+                    for a, b in pairs:
+                        body = body.replace(a, b)
+                    if body != c.body:
+                        c.body = body
+                        c.save(update_fields=["body"])
+                        changed.append(c.key)
+            audit(r.user, "contact.updated", obj, {"phone": phone, "email": email, "texts_updated": changed})
+        return Response({**self.get(r).data, "texts_updated": changed})
 
 
 class StockAdjust(APIView):
@@ -695,8 +870,8 @@ class Dashboard(APIView):
                 "customers": get_user_model().objects.filter(is_staff=False).count(),
                 "low_stock": list(
                     Variant.objects.filter(
-                        active=True, stock__lte=F("reserved") + 5
-                    ).values("id", "sku", "stock", "reserved")[:20]
+                        active=True, product__active=True, stock__lte=F("reserved") + 5
+                    ).order_by("stock").values("id", "sku", "stock", "reserved", "weight_g", "product__name")[:20]
                 ),
                 "daily_sales": list(
                     # Portable (PostgreSQL and the SQLite demo), in shop-local days.
@@ -843,15 +1018,17 @@ class QuoteView(APIView):
         s = QuoteSerializer(data=r.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data
-        return Response(
-            quote_cart(
-                r.user,
-                cart_for(r),
-                d.get("shipping"),
-                d.get("address"),
-                d.get("coupon", ""),
-            )
-        )
+        from .auth import bump
+
+        # Discount codes must not be guessable: after 30 wrong codes an hour, no more are checked.
+        wrong = "coupon:wrong:" + r.META.get("REMOTE_ADDR", "")
+        code = d.get("coupon", "")
+        if code and cache.get(wrong, 0) >= 30:
+            raise serializers.ValidationError("تعداد کدهای اشتباه زیاد است؛ بعداً دوباره تلاش کنید.")
+        quote = quote_cart(r.user, cart_for(r), d.get("shipping"), d.get("address"), code)
+        if code and not quote["coupon"]["valid"]:
+            bump(wrong, 3600)
+        return Response(quote)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -861,10 +1038,10 @@ class PhoneCodeView(APIView):
     throttle_scope = "sensitive"
 
     def post(self, r):
-        phone, code, wait = issue_login_code(r.data.get("phone", ""))
+        phone, code, wait = issue_login_code(r.data.get("phone", ""), r.META.get("REMOTE_ADDR", ""))
         body = {"ok": True, "phone": phone, "resend_after": wait, "length": 5}
         # Development convenience only; production providers never echo codes.
-        if settings.DEBUG and settings.SMS_PROVIDER == "console":
+        if settings.DEBUG and integrations.sms_provider() == "console":
             body["debug_code"] = code
         return Response(body)
 

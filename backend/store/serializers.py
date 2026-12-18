@@ -119,7 +119,12 @@ class AddressSerializer(serializers.ModelSerializer):
 class ShippingSerializer(serializers.ModelSerializer):
     class Meta:
         model = ShippingMethod
-        fields = ["id", "name", "cost", "provinces"]
+        fields = ["id", "name", "cost", "provinces", "cities", "priced"]
+
+    priced = serializers.SerializerMethodField()
+
+    def get_priced(self, obj):
+        return bool(obj.tariff)
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -203,10 +208,42 @@ class ReviewSerializer(serializers.ModelSerializer):
         return data
 
 
+BLOCK_TYPES = {"heading", "paragraph", "image", "quote", "list", "callout", "product", "cta", "divider"}
+_BLOCK_TEXT = {"text": 6000, "title": 200, "caption": 300, "alt": 180, "url": 400, "label": 80, "href": 300, "slug": 80, "tone": 20, "level": 2, "author": 120}
+
+
+def validate_blocks(blocks):
+    """Page-builder blocks: known types, short strings, images only from our own /media/."""
+    if not isinstance(blocks, list) or len(blocks) > 200:
+        raise serializers.ValidationError("بلوک‌های مقاله معتبر نیستند.")
+    clean = []
+    for b in blocks:
+        if not isinstance(b, dict) or b.get("type") not in BLOCK_TYPES:
+            raise serializers.ValidationError("نوع بلوک ناشناخته است.")
+        out = {"type": b["type"]}
+        for k, limit in _BLOCK_TEXT.items():
+            if k in b and b[k] is not None:
+                if not isinstance(b[k], (str, int)) or len(str(b[k])) > limit:
+                    raise serializers.ValidationError("متن یکی از بلوک‌ها بیش از حد طولانی است.")
+                out[k] = str(b[k])
+        if "items" in b:
+            if not isinstance(b["items"], list) or len(b["items"]) > 40 or not all(isinstance(i, str) and len(i) <= 600 for i in b["items"]):
+                raise serializers.ValidationError("فهرست یکی از بلوک‌ها معتبر نیست.")
+            out["items"] = b["items"]
+        if out["type"] == "image" and not out.get("url", "").startswith("/media/"):
+            raise serializers.ValidationError("تصویر بلوک باید از کتابخانهٔ تصاویر سایت باشد.")
+        if out.get("href") and not (out["href"].startswith("/") and not out["href"].startswith("//") and "\\" not in out["href"]):
+            raise serializers.ValidationError("پیوند دکمه باید به صفحه‌ای از خود سایت باشد (با / شروع شود).")
+        clean.append(out)
+    return clean
+
+
 class ArticleSerializer(serializers.ModelSerializer):
+    published_on = serializers.DateTimeField(read_only=True)
+
     class Meta:
         model = Article
-        fields = ["title", "slug", "excerpt", "body", "updated_at"]
+        fields = ["title", "slug", "excerpt", "body", "blocks", "cover", "cover_alt", "published_on", "updated_at"]
 
 
 class SiteContentSerializer(serializers.ModelSerializer):
@@ -250,6 +287,12 @@ class RegisterSerializer(serializers.Serializer):
         from django.contrib.auth.password_validation import validate_password
 
         d["email"] = (d.get("email") or "").strip().lower()
+        from .sms import enabled as sms_enabled
+        from .text import normalize_phone
+
+        if sms_enabled() and normalize_phone(d["username"]):
+            # A password proves nothing about who owns a phone number; the SMS code does.
+            raise serializers.ValidationError("برای ساخت حساب با شمارهٔ موبایل، با کد پیامکی وارد شوید.")
         if get_user_model().objects.filter(username__iexact=d["username"]).exists():
             raise serializers.ValidationError("این نام کاربری قابل استفاده نیست.")
         if d["email"] and get_user_model().objects.filter(email__iexact=d["email"]).exists():
@@ -325,12 +368,29 @@ def admin_serializer(model, readonly=()):
                 raise serializers.ValidationError(
                     "استان‌ها باید آرایه‌ای از نام استان‌ها باشند."
                 )
+            if model == ShippingMethod and "cities" in data and (
+                not isinstance(data["cities"], list) or not all(isinstance(s, str) for s in data["cities"])
+            ):
+                raise serializers.ValidationError("شهرها باید فهرستی از نام شهرها باشند.")
+            if model == ShippingMethod and data.get("tariff"):
+                from .shipping import validate_tariff
+                try:
+                    data["tariff"] = validate_tariff(data["tariff"])
+                except ValueError as e:
+                    raise serializers.ValidationError(str(e))
             if (
                 model == SiteContent
                 and "settings" in data
                 and not isinstance(data["settings"], dict)
             ):
                 raise serializers.ValidationError("تنظیمات باید یک شیء JSON باشد.")
+            if model == Article:
+                if "blocks" in data:
+                    data["blocks"] = validate_blocks(data["blocks"])
+                blocks = data.get("blocks", getattr(self.instance, "blocks", []))
+                body = data.get("body", getattr(self.instance, "body", ""))
+                if not blocks and not str(body or "").strip():
+                    raise serializers.ValidationError("مقاله متن ندارد؛ حداقل یک بلوک یا متن اضافه کنید.")
             if model == SiteContent:
                 from .design import DESIGN_KEY, validate_design
                 old_key = getattr(self.instance, "key", None)
@@ -340,6 +400,9 @@ def admin_serializer(model, readonly=()):
                 if key == DESIGN_KEY:
                     validate_design(data.get("settings", getattr(self.instance, "settings", {})))
             return data
+
+        def validate_cover(self, f):
+            return self.validate_image(f) if f else f
 
         def validate_image(self, f):
             if f.size > 5 * 1024 * 1024:

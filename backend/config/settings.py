@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     "store",
 ]
 MIDDLEWARE = [
+    "store.middleware.ClientAddress",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -85,6 +86,7 @@ CACHES = (
 )
 if not DEBUG and not redis:
     raise ImproperlyConfigured("REDIS_URL is required in production")
+AUTHENTICATION_BACKENDS = ["store.auth.LoginLimiter", "django.contrib.auth.backends.ModelBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
@@ -123,6 +125,9 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 PAYMENT_PROVIDER = os.getenv("PAYMENT_PROVIDER", "disabled")
 ZARINPAL_MERCHANT_ID = os.getenv("ZARINPAL_MERCHANT_ID", "")
+# Saman (SEP) internet payment gateway. The callback URL and server IP must match the SEP contract.
+SEP_TERMINAL_ID = os.getenv("SEP_TERMINAL_ID", "")
+SEP_CALLBACK_URL = os.getenv("SEP_CALLBACK_URL", "https://arkam.shop/payment/callback")
 if not DEBUG and PAYMENT_PROVIDER == "mock":
     raise ImproperlyConfigured("Mock payments are forbidden in production")
 DEMO_MODE = os.getenv("DEMO_MODE", "0") == "1"
@@ -158,6 +163,7 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "ARKHAM API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAdminUser"],
 }
 LOGGING = {
     "version": 1,
@@ -169,9 +175,16 @@ LOGGING = {
 SMS_PROVIDER = os.getenv("SMS_PROVIDER", "console" if DEBUG else "disabled")
 KAVENEGAR_API_KEY = os.getenv("KAVENEGAR_API_KEY", "")
 KAVENEGAR_TEMPLATE = os.getenv("KAVENEGAR_TEMPLATE", "")
+SMSIR_API_KEY = os.getenv("SMSIR_API_KEY", "")
+SMSIR_TEMPLATE_ID = os.getenv("SMSIR_TEMPLATE_ID", "")
+SMSIR_CODE_PARAM = os.getenv("SMSIR_CODE_PARAM", "") or "CODE"
+SMSIR_AUTOFILL_PARAM = os.getenv("SMSIR_AUTOFILL_PARAM", "")
 if not DEBUG and SMS_PROVIDER == "console":
     raise ImproperlyConfigured("Console SMS is forbidden in production")
 OTP_TTL_SECONDS = 120
 OTP_RESEND_SECONDS = 60
 OTP_MAX_PER_HOUR = 5
+OTP_MAX_PER_DAY = 10  # per phone number
+OTP_MAX_PER_ADDRESS_HOUR = 20  # generous: mobile visitors often share one address
+OTP_MAX_PER_DAY_TOTAL = int(os.getenv("OTP_MAX_PER_DAY_TOTAL", "300"))  # protects the SMS credit
 OTP_MAX_ATTEMPTS = 5

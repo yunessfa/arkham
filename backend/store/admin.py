@@ -56,4 +56,4 @@ for model in [
     SupportMessage,
 ]:
     admin.site.register(model, Audited)
-admin.site.site_header = "مدیریت داخلی ARKHAM"
+admin.site.site_header = "مدیریت داخلی آرکام"

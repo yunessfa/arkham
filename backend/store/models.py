@@ -34,6 +34,7 @@ class Product(models.Model):
     seo_title = models.CharField(max_length=180, blank=True)
     meta_description = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["sort_order", "-created_at"]
@@ -122,6 +123,10 @@ class ShippingMethod(models.Model):
     cost = models.DecimalField(**money)
     active = models.BooleanField(default=True)
     provinces = models.JSONField(default=list, blank=True)
+    # Optional: limit to these cities (e.g. local courier). Empty = any city.
+    cities = models.JSONField(default=list, blank=True)
+    # Optional zone/weight tariff (see store/shipping.py). Empty = flat `cost`.
+    tariff = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.name
@@ -273,8 +278,105 @@ class Article(models.Model):
     title = models.CharField(max_length=180)
     slug = models.SlugField(unique=True)
     excerpt = models.CharField(max_length=300, blank=True)
-    body = models.TextField()
+    # Plain text (paragraphs separated by a blank line). Used when `blocks` is empty.
+    body = models.TextField(blank=True)
+    # Page-builder content: [{"type": "heading"|"paragraph"|"image"|"quote"|"list"|"callout"|"product"|"cta"|"divider", ...}]
+    blocks = models.JSONField(default=list, blank=True)
+    cover = models.ImageField(upload_to="articles/%Y/%m/", blank=True)
+    cover_alt = models.CharField(max_length=180, blank=True)
     published = models.BooleanField(default=False)
+    # A future time keeps a published article hidden until then; no cron job is involved.
+    publish_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def live(cls):
+        """Articles visitors may see right now, newest first. Build it per request: it depends on the time."""
+        from django.db.models import Q
+        from django.db.models.functions import Coalesce
+
+        return (
+            cls.objects.filter(published=True)
+            .filter(Q(publish_at__isnull=True) | Q(publish_at__lte=timezone.now()))
+            .order_by(Coalesce("publish_at", "updated_at").desc(), "-pk")
+        )
+
+    @property
+    def published_on(self):
+        return self.publish_at or self.updated_at
+
+    @property
+    def modified_on(self):
+        # A scheduled article is written before it appears, so its edit time can be older than its date.
+        return max(self.updated_at, self.published_on)
+
+    def plain_text(self):
+        """All readable text, for search engines and the excerpt fallback."""
+        if not self.blocks:
+            return [x.strip() for x in self.body.split("\n\n") if x.strip()]
+        out = []
+        for b in self.blocks:
+            for k in ("text", "title", "caption"):
+                if isinstance(b.get(k), str) and b[k].strip():
+                    out.append(b[k].strip())
+            if isinstance(b.get("items"), list):
+                out += [str(i) for i in b["items"] if str(i).strip()]
+        return out
+
+
+class MediaFile(models.Model):
+    """Images uploaded from the admin panel (article builder, pages)."""
+
+    image = models.ImageField(upload_to="uploads/%Y/%m/")
+    alt = models.CharField(max_length=180, blank=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class VisitDay(models.Model):
+    """Daily site traffic. Visitors are counted once per day from an anonymous hash; no IPs are stored."""
+
+    day = models.DateField(unique=True)
+    views = models.PositiveIntegerField(default=0)
+    visitors = models.PositiveIntegerField(default=0)
+    mobile = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-day"]
+
+
+class VisitStat(models.Model):
+    KINDS = [("path", "page"), ("source", "source")]
+    day = models.DateField()
+    kind = models.CharField(max_length=10, choices=KINDS)
+    key = models.CharField(max_length=200)
+    views = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["day", "kind", "key"], name="visitstat_unique")]
+        indexes = [models.Index(fields=["kind", "day"])]
+
+
+class Integration(models.Model):
+    """Payment gateway and SMS settings edited from the admin panel (single row, pk=1).
+
+    An empty value means "use the server environment value" (.env), so nothing changes
+    until an administrator saves something here.
+    """
+
+    payment_provider = models.CharField(max_length=20, blank=True, choices=[("", "server default"), ("disabled", "disabled"), ("sep", "Saman (SEP)"), ("zarinpal", "Zarinpal")])
+    sep_terminal_id = models.CharField(max_length=12, blank=True)
+    zarinpal_merchant_id = models.CharField(max_length=64, blank=True)
+    sms_provider = models.CharField(max_length=20, blank=True, choices=[("", "server default"), ("disabled", "disabled"), ("smsir", "SMS.ir"), ("kavenegar", "Kavenegar")])
+    kavenegar_api_key = models.CharField(max_length=200, blank=True)
+    kavenegar_template = models.CharField(max_length=100, blank=True)
+    smsir_api_key = models.CharField(max_length=200, blank=True)
+    smsir_template_id = models.CharField(max_length=12, blank=True)
+    smsir_code_param = models.CharField(max_length=30, blank=True)
+    smsir_autofill_param = models.CharField(max_length=30, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 

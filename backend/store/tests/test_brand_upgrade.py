@@ -15,7 +15,7 @@ class BrandUpgradeTests(TestCase):
         content=SiteContent.objects.create(key='story',title='آرکهام',body='داستان آرکام',settings={'items':[{'title':'ارکهام'}]})
         call_command('upgrade_brand',apply=True,stdout=StringIO())
         p.refresh_from_db();v.refresh_from_db();u.refresh_from_db();content.refresh_from_db()
-        self.assertEqual(p.name,'عسل ارکام');self.assertEqual(content.settings['items'][0]['title'],'ارکام')
+        self.assertEqual(p.name,'عسل آرکام');self.assertEqual(content.settings['items'][0]['title'],'آرکام')
         self.assertEqual(before,(v.stock,v.price,p.slug,u.password,a.street))
     def test_repeatable_and_does_not_overwrite_real_editorial_upload(self):
         image=SiteAsset.objects.create(key='story-image',image='brand/real-owner-photo.webp',alt='Real photo')

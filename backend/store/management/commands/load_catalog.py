@@ -73,7 +73,7 @@ class Command(BaseCommand):
                     "active": True,
                     "featured": h["featured"],
                     "sort_order": i,
-                    "seo_title": h["name"] + " طبیعی | ارکام",
+                    "seo_title": h["name"] + " طبیعی | آرکام",
                     "meta_description": (h["body"][0])[:290],
                 },
             )
@@ -96,7 +96,7 @@ class Command(BaseCommand):
         contact, _ = SiteContent.objects.get_or_create(key="contact", defaults={"title": "در کنار شما هستیم"})
         settings = {k: v for k, v in (contact.settings or {}).items() if k != "demo"}
         settings.update({
-            "email": "info@arkham.ir",
+            "email": "info@arkam.shop",
             "instagram": "arkam.honey",
             "footer_text": "عسل طبیعی تک‌گل از کوهستان‌های ایران؛ برداشت‌شده با حوصله، بسته‌بندی‌شده با وسواس.",
             "socials": [{"label": "اینستاگرام", "url": "https://instagram.com/arkam.honey"}],
@@ -112,10 +112,10 @@ class Command(BaseCommand):
         if (story.settings or {}).get("demo") or "نمایشی" in (story.body or "") or not story.body:
             story.title = "از کوهستان، تا سفرهٔ شما"
             story.body = "\n\n".join([
-                "ارکام از یک باور ساده شروع شد: عسل خوب حوصله می‌خواهد؛ حوصلهٔ زنبور، حوصلهٔ فصل‌ها و حوصلهٔ ما برای این‌که هر شیشه درست به دستتان برسد.",
+                "آرکام از یک باور ساده شروع شد: عسل خوب حوصله می‌خواهد؛ حوصلهٔ زنبور، حوصلهٔ فصل‌ها و حوصلهٔ ما برای این‌که هر شیشه درست به دستتان برسد.",
                 "عسل‌های ما از گیاهان و مناطق مشخص می‌آیند؛ از آویشن کوهستان‌های خراسان تا کنار و سدر جنوب. برای هر شیشه نوشته‌ایم از کدام گل، کدام منطقه و کدام فصل آمده و چه طعمی دارد.",
-                "رنگ مشکی و طلایی ارکام از دل کندو آمده است؛ تاریکی آرامی که زنبورها در آن، شهد گل‌ها را آرام‌آرام به طلا تبدیل می‌کنند.",
-                "اگر نمی‌دانید از کجا شروع کنید، عسل‌یاب ارکام کمکتان می‌کند؛ و هر سؤالی داشتید، به info@arkham.ir بنویسید.",
+                "رنگ مشکی و طلایی آرکام از دل کندو آمده است؛ تاریکی آرامی که زنبورها در آن، شهد گل‌ها را آرام‌آرام به طلا تبدیل می‌کنند.",
+                "اگر نمی‌دانید از کجا شروع کنید، عسل‌یاب آرکام کمکتان می‌کند؛ و هر سؤالی داشتید، به info@arkam.shop بنویسید.",
             ])
             story.settings = {k: v for k, v in (story.settings or {}).items() if k != "demo"}
             story.published = True

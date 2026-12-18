@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from store.models import Product, ProductImage, Article, SiteContent, SiteAsset
 
-REPLACEMENTS = {'آرکهام': 'ارکام', 'آرکام': 'ارکام', 'ارکهام': 'ارکام'}
+REPLACEMENTS = {'آرکهام': 'آرکام', 'آرکام': 'آرکام', 'ارکهام': 'آرکام'}
 def rename(value):
     if isinstance(value, str):
         for old, new in REPLACEMENTS.items(): value = value.replace(old, new)
@@ -42,7 +42,7 @@ class Command(BaseCommand):
                 if not source.exists():continue
                 images+=1
                 if options['apply']:
-                    obj.alt='تصویر نمایشی مجله ارکام؛ تولیدشده با هوش مصنوعی'
+                    obj.alt='تصویر نمایشی مجله آرکام؛ تولیدشده با هوش مصنوعی'
                     obj.image.save('demo-v4-'+filename+'.webp',ContentFile(source.read_bytes()),save=False)
                     obj.save(update_fields=['image','alt'])
         self.stdout.write(f"{'Applied' if options['apply'] else 'DRY RUN — use --apply'}: {count} branding records, {images} demo editorial images. No accounts, orders, prices or stock modified.")

@@ -70,3 +70,12 @@
   .ord-banner .mascot-bee, .ord .payment-result .mascot-bee { width: 64px !important; }
   .ord-actions > * { flex: 1 1 100%; }
 }
+
+/* Payment gateway badge (checkout + order page) */
+.pay-gw { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; border-radius: var(--t-r-sm, 12px); border: 1px solid #ffd23f40; background: #ffd23f0d; }
+.pay-gw img { flex: none; width: 34px; height: 34px; }
+.pay-gw b { display: block; font-size: 14px; color: var(--t-ink, #fff4d6); line-height: 1.6; }
+.pay-gw small { display: block; font-size: 12.5px; color: var(--t-ink-2, #d9c798); line-height: 1.7; }
+.ord .pay-gw { margin: 0; }
+.ord-gw { display: inline-flex; align-items: center; gap: 8px; }
+.ord-gw img { width: 20px; height: 20px; }

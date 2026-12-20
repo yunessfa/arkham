@@ -436,6 +436,12 @@ function CheckoutBody({ cart, refreshCart, session }: any) {
           <div className="sum-row"><span>هزینهٔ ارسال</span><strong>{quote?.shipping == null ? "—" : Number(quote.shipping) ? money(quote.shipping) : "رایگان"}</strong></div>
           <div className="sum-row is-total"><span>مبلغ قابل پرداخت</span><strong>{quote ? money(quote.total) : "…"}</strong></div>
           {quote?.problems?.map((p: string) => <p key={p} className="error small">{p} <Link to="/cart">اصلاح سبد</Link></p>)}
+          {session?.payment_provider === "zarinpal" && (
+            <div className="pay-gw">
+              <img src="/brand/zarinpal.svg" alt="" width="34" height="34" />
+              <div><b>پرداخت امن با درگاه زرین‌پال</b><small>با همه کارت‌های بانکی عضو شتاب</small></div>
+            </div>
+          )}
           {session?.payment_provider === "mock" && <p className="notice small">محیط آزمایشی: پرداخت واقعی انجام نمی‌شود.</p>}
           {session?.payment_provider === "disabled" && <p className="notice small">پرداخت آنلاین هنوز توسط فروشگاه فعال نشده است.</p>}
           <label className="agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span><Link to="/pages/terms" target="_blank">شرایط فروش</Link> را خوانده‌ام و می‌پذیرم.</span></label>

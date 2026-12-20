@@ -691,7 +691,7 @@ function OrderBody({ id }: { id: string }) {
                   <dt>مبلغ</dt>
                   <dd>{money(o.total)}</dd>
                   <dt>درگاه</dt>
-                  <dd>{PROVIDER[o.payment_provider] || "—"}</dd>
+                  <dd className="ord-gw">{o.payment_provider === "zarinpal" && <img src="/brand/zarinpal.svg" alt="" width="20" height="20" />}{PROVIDER[o.payment_provider] || "—"}</dd>
                   <dt>وضعیت تراکنش</dt>
                   <dd><span className={"ord-dot is-" + (paid ? "ok" : o.payment_state === "failed" ? "bad" : "wait")} />{PAY_STATE[o.payment_state] || o.payment_state}</dd>
                   {o.payment_reference && (
@@ -758,6 +758,12 @@ function OrderBody({ id }: { id: string }) {
               <p className="ord-note is-warn">پاسخ درگاه نامشخص است. برای جلوگیری از پرداخت تکراری، با پشتیبانی تماس بگیرید.</p>
             )}
 
+            {o.status === "pending" && o.payment_provider === "zarinpal" && (
+              <div className="pay-gw">
+                <img src="/brand/zarinpal.svg" alt="" width="34" height="34" />
+                <div><b>پرداخت امن با درگاه زرین‌پال</b><small>پس از پرداخت، خودکار به همین صفحه برمی‌گردید.</small></div>
+              </div>
+            )}
             <div className="ord-actions">
               {o.status === "pending" && (
                 <>

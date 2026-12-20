@@ -22,6 +22,15 @@ ZARINPAL_ERRORS = {
 }
 
 
+# Zarinpal refuses requests below 15,000 rials (error -9).
+ZARINPAL_MIN_TOMAN = 1500
+MIN_AMOUNT_MESSAGE = "حداقل مبلغ پرداخت آنلاین ۱٬۵۰۰ تومان است."
+
+
+def below_minimum(provider, amount_toman):
+    return provider == "zarinpal" and int(amount_toman) < ZARINPAL_MIN_TOMAN
+
+
 class GatewayUnavailable(Exception):
     pass
 
@@ -82,6 +91,8 @@ class ZarinpalGateway:
         return out
 
     def request(self, p):
+        if below_minimum("zarinpal", p.amount_toman):
+            raise GatewayRejected(MIN_AMOUNT_MESSAGE)
         d = self.rpc(
             "request",
             {

@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 from django.conf import settings
 from . import integrations
 from .models import *
-from .payments import gateway, start_url, GatewayUnavailable, GatewayRejected
+from .payments import gateway, start_url, GatewayUnavailable, GatewayRejected, below_minimum, MIN_AMOUNT_MESSAGE
 from .text import latin_digits, normalize_phone
 
 
@@ -254,6 +254,8 @@ def create_order(user, cart, address_id, shipping_id, key, code=""):
         k: getattr(address, k)
         for k in ["recipient", "phone", "province", "city", "street", "postal_code"]
     }
+    if below_minimum(integrations.payment_provider(), subtotal - discount + shipping_cost):
+        raise ValidationError(MIN_AMOUNT_MESSAGE)
     order = Order.objects.create(
         user=user,
         idempotency_key=key,
@@ -310,6 +312,8 @@ def start_payment(order_id, user):
         p.save(update_fields=["authority", "state"])
     if p.authority:
         return start_url(p.provider, p.authority, o.pk)
+    if p.state == "new" and below_minimum(p.provider, p.amount_toman):
+        raise ValidationError(MIN_AMOUNT_MESSAGE + " این سفارش را لغو کنید و با مبلغ بیشتر دوباره ثبت کنید.")
     if p.state not in ["new"]:
         raise ValidationError("وضعیت پرداخت نیازمند بررسی است؛ درخواست جدید ارسال نشد.")
     # Persist ambiguous state even on a remote timeout; never retry blindly.

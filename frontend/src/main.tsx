@@ -54,6 +54,7 @@ const AdminApp = React.lazy(() => import("./admin/AdminApp").then((m) => ({ defa
 import { AccountPage, Welcome } from "./v9/Welcome";
 import { ContactPage, SiteFooter } from "./v9/Site";
 import "./v9/v9.css";
+import "./order.css";
 import "./theme.css";
 function ErrorBox({ message }: { message: string }) {
   return message ? (
@@ -624,124 +625,195 @@ function PaymentResult({ o }: { o: any }) {
     </div>
   );
 }
+const PAY_STATE: Record<string, string> = {
+  new: "پرداخت نشده",
+  pending: "در انتظار تأیید بانک",
+  requesting: "در حال ارتباط با بانک",
+  unknown: "نامشخص — در حال بررسی",
+  failed: "ناموفق",
+  succeeded: "موفق",
+};
+const PROVIDER: Record<string, string> = { zarinpal: "زرین‌پال", sep: "سامان (سپ)", mock: "آزمایشی" };
+const ORDER_STEPS = ["paid", "processing", "shipped", "delivered"];
+function statusTone(s: string) {
+  if (["paid", "processing", "shipped", "delivered"].includes(s)) return "ok";
+  if (s === "cancelled") return "bad";
+  return "wait";
+}
 function OrderBody({ id }: { id: string }) {
   const src = useData("orders/" + id + "/"),
     { run } = useApp();
   return (
     <DataState source={src}>
-      {(o) => (
-        <div className="panel order">
-          <div className="section-head">
-            <span className="badge">{statuses[o.status]}</span>
-            <small dir="ltr">{o.id}</small>
-          </div>
-          <p>{date(o.created_at)}</p>
-          <PaymentResult o={o} />
-          {o.payment_state === "succeeded" && (
-            <div className="order-success" role="status">
-              <MascotBee pose="success" size={120} decorative />
+      {(o) => {
+        const paid = o.payment_state === "succeeded";
+        const step = ORDER_STEPS.indexOf(o.status);
+        return (
+          <div className="ord">
+            <header className="ord-head">
               <div>
-                <h3>سفارش شما ثبت شد!</h3>
-                <p>ممنون که آرکام را انتخاب کردید. سفارش شما آماده و ارسال می‌شود و وضعیتش همین‌جا به‌روز می‌شود.</p>
+                <span className="ord-kicker">سفارش</span>
+                <h2 dir="ltr">#{String(o.id).split("-")[0].toUpperCase()}</h2>
+                <small>ثبت‌شده در {date(o.created_at)}</small>
               </div>
+              <span className={"ord-pill is-" + statusTone(o.status)}>{statuses[o.status] || o.status}</span>
+            </header>
+
+            <PaymentResult o={o} />
+            {paid && (
+              <div className="ord-banner is-ok" role="status">
+                <MascotBee pose="success" size={96} decorative />
+                <div>
+                  <h3>پرداخت با موفقیت انجام شد</h3>
+                  <p>ممنون که آرکام را انتخاب کردید. سفارش شما آماده و ارسال می‌شود و وضعیتش همین‌جا به‌روز می‌شود.</p>
+                </div>
+              </div>
+            )}
+            {o.payment_provider === "mock" && (
+              <p className="ord-note">این سفارش آزمایشی است؛ پرداخت بانکی و دریافت وجه واقعی انجام نشده است.</p>
+            )}
+
+            {step >= 0 && (
+              <ol className="ord-steps" aria-label="مراحل سفارش">
+                {["پرداخت‌شده", "آماده‌سازی", "ارسال", "تحویل"].map((t, i) => (
+                  <li key={t} className={i <= step ? "is-done" : ""}>
+                    <i>{i < step || (i === step && o.status === "delivered") ? "✓" : fa(i + 1)}</i>
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            <div className="ord-grid">
+              <section className="ord-card">
+                <h3>اطلاعات پرداخت</h3>
+                <dl>
+                  <dt>مبلغ</dt>
+                  <dd>{money(o.total)}</dd>
+                  <dt>درگاه</dt>
+                  <dd>{PROVIDER[o.payment_provider] || "—"}</dd>
+                  <dt>وضعیت تراکنش</dt>
+                  <dd><span className={"ord-dot is-" + (paid ? "ok" : o.payment_state === "failed" ? "bad" : "wait")} />{PAY_STATE[o.payment_state] || o.payment_state}</dd>
+                  {o.payment_reference && (
+                    <>
+                      <dt>کد پیگیری بانک</dt>
+                      <dd className="ord-ref" dir="ltr">{faNum(o.payment_reference)}</dd>
+                    </>
+                  )}
+                  {o.paid_at && (
+                    <>
+                      <dt>زمان پرداخت</dt>
+                      <dd>{date(o.paid_at)}</dd>
+                    </>
+                  )}
+                </dl>
+              </section>
+              <section className="ord-card">
+                <h3>گیرنده و ارسال</h3>
+                <dl>
+                  <dt>گیرنده</dt>
+                  <dd>{o.address.recipient || "—"}</dd>
+                  {o.address.phone && (
+                    <>
+                      <dt>تلفن</dt>
+                      <dd dir="ltr" className="ord-ltr">{faNum(o.address.phone)}</dd>
+                    </>
+                  )}
+                  <dt>نشانی</dt>
+                  <dd>{[o.address.province, o.address.city, faNum(o.address.street)].filter(Boolean).join("، ")}</dd>
+                  <dt>روش ارسال</dt>
+                  <dd>{o.shipping_name}</dd>
+                  {o.tracking_code && (
+                    <>
+                      <dt>کد رهگیری مرسوله</dt>
+                      <dd dir="ltr" className="ord-ref">{faNum(o.tracking_code)}</dd>
+                    </>
+                  )}
+                </dl>
+              </section>
             </div>
-          )}
-          {o.payment_provider === "mock" && (
-            <p className="notice">
-              این سفارش آزمایشی است؛ پرداخت بانکی و دریافت وجه واقعی انجام نشده
-              است.
-            </p>
-          )}
-          {o.items.map((i: any) => (
-            <div key={i.sku} className="order-line">
-              <span>
-                {i.name} / {fa(i.weight_g)} گرم × {fa(i.quantity)}
-              </span>
-              <strong>{money(i.line_total)}</strong>
-            </div>
-          ))}
-          <p>جمع محصولات: {money(o.subtotal)}</p>
-          <p>
-            تخفیف: {money(o.discount)} · ارسال: {money(o.shipping)}
-          </p>
-          <h2>مبلغ نهایی: {money(o.total)}</h2>
-          <p>
-            گیرنده: {o.address.recipient} — {o.address.city} —{" "}
-            {faNum(o.address.street)}
-          </p>
-          <p>
-            وضعیت تراکنش:{" "}
-            <b>
-              {{
-                new: "شروع‌نشده",
-                pending: "در انتظار تأیید",
-                requesting: "در حال درخواست",
-                unknown: "نامشخص",
-                succeeded: "موفق",
-              }[o.payment_state] || o.payment_state}
-            </b>
-          </p>
-          {o.tracking_code && <p>کد رهگیری: {o.tracking_code}</p>}
-          {o.status === "pending" && (
-            <div className="actions">
-              <button
-                className="gold"
-                onClick={() =>
-                  run(async () => {
-                    const d = await api("orders/" + o.id + "/pay/", "POST", {});
-                    if (/^https:\/\//.test(d.url)) {
-                      document.body.classList.add("is-redirecting-to-bank");
-                      window.location.assign(d.url);
-                    } else src.reload();
-                  })
-                }
-              >
-                {o.payment_state === "failed" ? "تلاش دوباره برای پرداخت" : "پرداخت آنلاین"}
-                {o.payment_provider === "mock" ? " آزمایشی" : ""}
-              </button>
-              {o.payment_provider === "mock" &&
-                o.payment_state === "pending" && (
+
+            <section className="ord-card">
+              <h3>اقلام سفارش</h3>
+              <ul className="ord-items">
+                {o.items.map((i: any) => (
+                  <li key={i.sku}>
+                    <div>
+                      <b>{i.name}</b>
+                      <small>{fa(i.weight_g)} گرم · {fa(i.quantity)} عدد × {money(i.unit_price)}</small>
+                    </div>
+                    <strong>{money(i.line_total)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <div className="ord-totals">
+                <div><span>جمع محصولات</span><b>{money(o.subtotal)}</b></div>
+                {Number(o.discount) > 0 && <div><span>تخفیف</span><b className="is-discount">{money(o.discount)}</b></div>}
+                <div><span>هزینه ارسال</span><b>{Number(o.shipping) > 0 ? money(o.shipping) : "رایگان"}</b></div>
+                <div className="ord-grand"><span>مبلغ نهایی</span><b>{money(o.total)}</b></div>
+              </div>
+            </section>
+
+            {["unknown", "requesting"].includes(o.payment_state) && (
+              <p className="ord-note is-warn">پاسخ درگاه نامشخص است. برای جلوگیری از پرداخت تکراری، با پشتیبانی تماس بگیرید.</p>
+            )}
+
+            <div className="ord-actions">
+              {o.status === "pending" && (
+                <>
                   <button
+                    className="gold"
                     onClick={() =>
                       run(async () => {
-                        await api("orders/" + o.id + "/simulate/", "POST", {});
-                        src.reload();
-                      }, "پرداخت آزمایشی تأیید شد.")
+                        const d = await api("orders/" + o.id + "/pay/", "POST", {});
+                        if (/^https:\/\//.test(d.url)) {
+                          document.body.classList.add("is-redirecting-to-bank");
+                          window.location.assign(d.url);
+                        } else src.reload();
+                      })
                     }
                   >
-                    تأیید پرداخت آزمایشی (بدون دریافت وجه)
+                    {o.payment_state === "failed" ? "تلاش دوباره برای پرداخت" : "پرداخت آنلاین"}
+                    {o.payment_provider === "mock" ? " آزمایشی" : ""}
                   </button>
-                )}
-              {o.payment_state === "new" && (
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      await api("orders/" + o.id + "/cancel/", "POST", {});
-                      src.reload();
-                    })
-                  }
-                >
-                  لغو سفارش
-                </button>
+                  {o.payment_provider === "mock" && o.payment_state === "pending" && (
+                    <button
+                      className="ord-btn"
+                      onClick={() =>
+                        run(async () => {
+                          await api("orders/" + o.id + "/simulate/", "POST", {});
+                          src.reload();
+                        }, "پرداخت آزمایشی تأیید شد.")
+                      }
+                    >
+                      تأیید پرداخت آزمایشی (بدون دریافت وجه)
+                    </button>
+                  )}
+                  {o.payment_state === "new" && (
+                    <button
+                      className="ord-btn is-quiet"
+                      onClick={() =>
+                        run(async () => {
+                          await api("orders/" + o.id + "/cancel/", "POST", {});
+                          src.reload();
+                        })
+                      }
+                    >
+                      لغو سفارش
+                    </button>
+                  )}
+                </>
               )}
+              <a className="ord-btn" href={"/api/v1/orders/" + o.id + "/invoice/"} target="_blank" rel="noreferrer">
+                مشاهده و چاپ رسید
+              </a>
+              <Link className="ord-btn is-quiet" to="/account">
+                همه سفارش‌ها
+              </Link>
             </div>
-          )}
-          {["unknown", "requesting"].includes(o.payment_state) && (
-            <p className="notice">
-              پاسخ درگاه نامشخص است. برای جلوگیری از پرداخت تکراری، با پشتیبانی
-              تماس بگیرید.
-            </p>
-          )}
-          <a
-            className="text-button"
-            href={"/api/v1/orders/" + o.id + "/invoice/"}
-            target="_blank"
-            rel="noreferrer"
-          >
-            مشاهده صورتحساب / چاپ از مرورگر ←
-          </a>
-        </div>
-      )}
+          </div>
+        );
+      }}
     </DataState>
   );
 }

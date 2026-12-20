@@ -410,7 +410,7 @@ def invoice_response(o):
     from django.template.loader import render_to_string
 
     return HttpResponse(
-        render_to_string("invoice.html", {"order": o, "items": o.items.all()})
+        render_to_string("invoice.html", {"order": o, "items": o.items.all(), "payment": getattr(o, "payment", None)})
     )
 
 

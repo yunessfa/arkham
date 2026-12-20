@@ -1,1 +1,148 @@
-<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>صورتحساب آرکام</title><body><h1>صورتحساب سفارش آرکام</h1><p>{{ order.id }}</p><p>وضعیت: {{ order.get_status_display }}</p><p>{{ order.address.recipient }} — {{ order.address.city }} — {{ order.address.street }}</p><table><thead><tr><th>محصول</th><th>تعداد</th><th>قیمت واحد / تومان</th><th>جمع / تومان</th></tr></thead><tbody>{% for i in items %}<tr><td>{{ i.name }} / {{ i.weight_g }} گرم</td><td>{{ i.quantity }}</td><td>{{ i.unit_price }}</td><td>{{ i.line_total }}</td></tr>{% endfor %}</tbody></table><p>ارسال: {{ order.shipping }} تومان</p><p>تخفیف: {{ order.discount }} تومان</p><strong>مبلغ نهایی: {{ order.total }} تومان</strong><p>این سند فقط وضعیت ثبت‌شده سفارش را نشان می‌دهد و فاکتور رسمی مالیاتی نیست.</p></body></html>
+{% load fa_format %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>رسید سفارش {{ order.id|short_id }} — آرکام</title>
+<link rel="icon" href="/brand/favicon.png">
+<style>
+@font-face{font-family:Vazir;src:url("/fonts/Vazirmatn-Regular.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Vazir;src:url("/fonts/Vazirmatn-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
+:root{--ink:#1d1810;--muted:#7a6c52;--line:#ece2cc;--soft:#fbf7ee;--gold:#c8931f;--gold-2:#f5c451;--ok:#1f7a4d;--ok-bg:#e7f5ec;--warn:#9a5b06;--warn-bg:#fff3dc;--bad:#a8321e;--bad-bg:#fdeae5}
+*{box-sizing:border-box}
+html{background:#f3eee3}
+body{margin:0;font:400 14px/1.9 Vazir,Tahoma,sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.toolbar{max-width:820px;margin:24px auto 0;padding:0 16px;display:flex;gap:10px;justify-content:flex-end}
+.btn{font:700 14px Vazir,Tahoma,sans-serif;border-radius:12px;padding:10px 20px;border:1px solid #d8c69c;background:#fff;color:var(--ink);cursor:pointer;text-decoration:none}
+.btn.primary{background:linear-gradient(180deg,#ffe08a,#f5b83d);border-color:transparent;color:#17120a}
+.sheet{max-width:820px;margin:14px auto 40px;background:#fff;border-radius:20px;box-shadow:0 20px 50px -30px #5a4210;overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:26px 32px;background:#0f0d09;color:#fff4d6;border-bottom:4px solid var(--gold-2)}
+.brand{display:flex;align-items:center;gap:14px}
+.brand img{width:54px;height:54px;border-radius:50%;object-fit:cover;background:#1a160e}
+.brand b{display:block;font-size:22px;color:var(--gold-2);line-height:1.4}
+.brand small{color:#d9c798;font-size:12.5px}
+.doc{text-align:left}
+.doc h1{margin:0;font-size:18px;color:#fff4d6}
+.doc span{display:block;font-size:12.5px;color:#d9c798;direction:ltr}
+.body{padding:26px 32px 30px}
+.status{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-radius:14px;background:var(--soft);border:1px solid var(--line)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;padding:4px 14px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:18px}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.box h2{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:700}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+dt{color:var(--muted)}
+dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.ltr{direction:ltr;unicode-bidi:isolate}
+dd.ltr{text-align:right}
+.totals .off b{color:var(--ok)}
+table{width:100%;border-collapse:collapse;margin-top:22px}
+th{font-size:12.5px;color:var(--muted);font-weight:700;text-align:right;padding:10px 12px;background:var(--soft);border-bottom:1px solid var(--line)}
+th:first-child{border-radius:0 10px 10px 0}th:last-child{border-radius:10px 0 0 10px}
+td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
+td small{display:block;color:var(--muted);font-size:12px}
+.num{text-align:left;white-space:nowrap}
+.totals{margin:18px 0 0 auto;margin-right:auto;margin-left:0;width:min(340px,100%)}
+.totals div{display:flex;justify-content:space-between;padding:6px 4px;color:var(--muted)}
+.totals div b{color:var(--ink)}
+.totals .grand{margin-top:8px;padding:12px 16px;border-radius:12px;background:#0f0d09;color:#fff4d6;font-size:16px}
+.totals .grand b{color:var(--gold-2);font-size:18px}
+.note{margin:26px 0 0;padding-top:16px;border-top:1px dashed var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:640px){
+ .top,.body{padding:20px}
+ .top{flex-direction:column;align-items:flex-start}
+ .doc{text-align:right}
+ .grid{grid-template-columns:1fr}
+ th:nth-child(3),td:nth-child(3){display:none}
+}
+@media print{
+ @page{size:A4;margin:12mm}
+ html{background:#fff}
+ .toolbar{display:none}
+ .sheet{margin:0;max-width:none;box-shadow:none;border-radius:0}
+ .box,table,.totals{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <a class="btn" href="/orders/{{ order.id }}">بازگشت به سفارش</a>
+  <button class="btn primary" type="button" id="print">چاپ / ذخیره PDF</button>
+</div>
+<main class="sheet">
+  <header class="top">
+    <div class="brand">
+      <img src="/brand/arkham-crest.png" alt="">
+      <div><b>آرکام</b><small>عسل طبیعی · arkam.shop</small></div>
+    </div>
+    <div class="doc">
+      <h1>رسید سفارش</h1>
+      <span>#{{ order.id|short_id }}</span>
+    </div>
+  </header>
+  <div class="body">
+    <div class="status">
+      <span>وضعیت سفارش:
+        <span class="pill {% if order.status in 'paid processing shipped delivered' %}ok{% elif order.status == 'cancelled' %}bad{% endif %}">{{ order.get_status_display }}</span>
+      </span>
+      <span>تاریخ ثبت: <b>{{ order.created_at|fa_date }}</b></span>
+    </div>
+
+    <div class="grid">
+      <section class="box">
+        <h2>اطلاعات پرداخت</h2>
+        <dl>
+          <dt>مبلغ</dt><dd>{{ order.total|fa_money }} تومان</dd>
+          <dt>درگاه</dt><dd>{% if payment.provider == "zarinpal" %}زرین‌پال{% elif payment.provider == "sep" %}سامان (سپ){% elif payment.provider == "mock" %}آزمایشی{% else %}—{% endif %}</dd>
+          <dt>وضعیت</dt><dd>{% if payment.state == "succeeded" %}موفق{% elif payment.state == "failed" %}ناموفق{% elif payment.state == "pending" %}در انتظار پرداخت{% else %}پرداخت نشده{% endif %}</dd>
+          <dt>کد پیگیری بانک</dt><dd class="ltr">{% if payment.reference %}{{ payment.reference|fa }}{% else %}—{% endif %}</dd>
+          <dt>زمان پرداخت</dt><dd>{{ order.paid_at|fa_date }}</dd>
+        </dl>
+      </section>
+      <section class="box">
+        <h2>گیرنده و ارسال</h2>
+        <dl>
+          <dt>گیرنده</dt><dd>{{ order.address.recipient|default:"—" }}</dd>
+          <dt>تلفن</dt><dd class="ltr">{{ order.address.phone|fa|default:"—" }}</dd>
+          <dt>نشانی</dt><dd>{{ order.address.province }}، {{ order.address.city }}، {{ order.address.street|fa }}</dd>
+          <dt>کد پستی</dt><dd class="ltr">{{ order.address.postal_code|fa|default:"—" }}</dd>
+          <dt>روش ارسال</dt><dd>{{ order.shipping_name }}{% if order.tracking_code %} · کد رهگیری <span class="ltr">{{ order.tracking_code|fa }}</span>{% endif %}</dd>
+        </dl>
+      </section>
+    </div>
+
+    <table>
+      <thead><tr><th>#</th><th>محصول</th><th class="num">قیمت واحد</th><th class="num">تعداد</th><th class="num">جمع (تومان)</th></tr></thead>
+      <tbody>
+      {% for i in items %}
+        <tr>
+          <td>{{ forloop.counter|fa }}</td>
+          <td>{{ i.name }}<small>{{ i.weight_g|fa }} گرم</small></td>
+          <td class="num">{{ i.unit_price|fa_money }}</td>
+          <td class="num">{{ i.quantity|fa }}</td>
+          <td class="num"><b>{{ i.line_total|fa_money }}</b></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div><span>جمع محصولات</span><b>{{ order.subtotal|fa_money }} تومان</b></div>
+      {% if order.discount %}<div class="off"><span>تخفیف</span><b>{{ order.discount|fa_money }} تومان</b></div>{% endif %}
+      <div><span>هزینه ارسال</span><b>{% if order.shipping %}{{ order.shipping|fa_money }} تومان{% else %}رایگان{% endif %}</b></div>
+      <div class="grand"><span>مبلغ نهایی</span><b>{{ order.total|fa_money }} تومان</b></div>
+    </div>
+
+    <p class="note">
+      <span>این رسید وضعیت ثبت‌شده سفارش را نشان می‌دهد و فاکتور رسمی مالیاتی نیست.</span>
+      <span>شناسه کامل: <span class="ltr">{{ order.id }}</span></span>
+    </p>
+  </div>
+</main>
+<script src="/brand/invoice.js"></script>
+</body>
+</html>

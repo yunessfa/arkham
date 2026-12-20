@@ -137,6 +137,7 @@ class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     payment_state = serializers.CharField(source="payment.state", read_only=True)
     payment_provider = serializers.CharField(source="payment.provider", read_only=True)
+    payment_reference = serializers.CharField(source="payment.reference", read_only=True, default=None)
 
     class Meta:
         model = Order
@@ -156,6 +157,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "items",
             "payment_state",
             "payment_provider",
+            "payment_reference",
         ]
 
 

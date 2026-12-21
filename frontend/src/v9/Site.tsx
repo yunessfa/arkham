@@ -85,7 +85,7 @@ export function SiteFooter() {
   const T = usePageTexts("page-common", COMMON_TEXTS);
   const { email, phone, instagram, footer, address } = useContact();
   const cols: [string, [string, string][]][] = [
-    ["فروشگاه", [["/products", "همهٔ عسل‌ها"], ["/category/single-flower", "عسل‌های تک‌گل"], ["/category/rare-reserve", "کمیاب و ویژه"], ["/category/multiflora", "چندگیاه و روزانه"]]],
+    ["فروشگاه", [["/products", "همهٔ عسل‌ها"], ["/category/single-flower", "عسل‌های تک‌گل"], ["/category/rare-reserve", "کمیاب و ویژه"], ["/category/multiflora", "چندگیاه و روزانه"], ["/category/wild", "وحشی"]]],
     ["راهنما", [["/honey-finder", "عسل‌یاب"], ["/pages/story", "داستان آرکام"], ["/journal", "مجله"], ["/pages/faq", "پرسش‌های متداول"]]],
     ["پشتیبانی", [["/contact", "تماس با ما"], ["/track", "پیگیری سفارش"], ["/pages/shipping", "ارسال و مرجوعی"], ["/pages/privacy", "حریم خصوصی"], ["/pages/terms", "شرایط استفاده"]]],
   ];

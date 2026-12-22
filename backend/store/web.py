@@ -37,9 +37,17 @@ def _intl_phone(v):
 SYSTEM_KEYS = {"coming-soon", "site-design", "catalog-version", "demo-notice", "contact", "benefits", "page-journal", "page-finder", "page-home", "page-common"}
 HOME_TITLE = "خرید عسل طبیعی تک‌گل | آرکام، عسل کوهستان‌های ایران"
 HOME_DESCRIPTION = (
-    "فروشگاه عسل طبیعی آرکام: عسل آویشن، کنار، گون، بهارنارنج، زعفران و بیش از ۳۰ عسل تک‌گل "
+    "فروشگاه عسل طبیعی آرکام: عسل آویشن، کُنار، گون، زول، اسطوخودوس و چهل‌گیاه "
     "با شناسنامهٔ گل و منطقه. عسل مناسب خود را با عسل‌یاب پیدا کنید."
 )
+
+# Search titles for categories whose menu name says too little on its own.
+CATEGORY_TITLES = {
+    "single-flower": "خرید عسل تک‌گل طبیعی",
+    "rare-reserve": "عسل کمیاب و فرآورده‌های ویژهٔ کندو",
+    "multiflora": "خرید عسل چندگیاه و عسل روزانه",
+    "wild": "خرید عسل وحشی کوهستان",
+}
 
 FA_DAYS = [("پنجشنبه", "Thursday"), ("چهارشنبه", "Wednesday"), ("سه‌شنبه", "Tuesday"), ("سه شنبه", "Tuesday"), ("دوشنبه", "Monday"), ("یکشنبه", "Sunday"), ("جمعه", "Friday"), ("شنبه", "Saturday")]
 WEEK = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
@@ -334,6 +342,8 @@ def shell(request):
             .select_related("category").prefetch_related("variants", "images")
             .first()
         )
+        if not p and path[1].startswith("demo-") and _active_products(slug=path[1][5:]).exists():
+            return HttpResponsePermanentRedirect("/products/" + path[1][5:])
         if not p:
             code = 404
             title = "محصول یافت نشد | آرکام"
@@ -410,7 +420,7 @@ def shell(request):
         if not c:
             code = 404
         else:
-            title = c.name + " | آرکام"
+            title = CATEGORY_TITLES.get(c.slug, c.name) + " | آرکام"
             names = list(_active_products(category=c).values_list("name", flat=True)[:4])
             paras = [x.strip() for x in c.description.split("\n\n") if x.strip()]
             if (dist / "brand/og" / (c.slug + ".jpg")).exists():

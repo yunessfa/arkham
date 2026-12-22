@@ -92,8 +92,15 @@ export function PagesEditor() {
   }, []);
   return (
     <div className="ax-stack">
-      <div className="ax-seg" role="group" aria-label="انتخاب صفحه">
-        {[...PAGES, ...DOCS].map((p) => <button key={p.key} aria-pressed={key === p.key} onClick={() => pick(p.key)}>{p.title}</button>)}
+      <div className="ax-picker">
+        {([["صفحه‌های سایت", PAGES], ["راهنما و قوانین", DOCS]] as [string, { key: string; title: string }[]][]).map(([name, list]) => (
+          <div key={name}>
+            <span>{name}</span>
+            <div className="ax-seg" role="group" aria-label={name}>
+              {list.map((p) => <button key={p.key} aria-pressed={key === p.key} onClick={() => pick(p.key)}>{p.title}</button>)}
+            </div>
+          </div>
+        ))}
       </div>
       {spec ? <PageForm key={key} spec={spec} onDirty={(v) => { dirty.current = v; }} /> : <DocForm key={key} doc={doc!} onDirty={(v) => { dirty.current = v; }} />}
     </div>
@@ -210,7 +217,7 @@ function PageForm({ spec, onDirty }: { spec: Spec; onDirty: (v: boolean) => void
       <div className="ax-builder-main ax-stack">
         {spec.sections.map((sec) => (
           <Card key={sec.title} title={sec.title}>
-            {sec.fields.map(([k, l, kind]) => <Field key={k} label={l}>{input(t[k], (v) => set(k, v), kind, spec.defaults[k])}</Field>)}
+            <div className="ax-two">{sec.fields.map(([k, l, kind]) => <Field key={k} label={l} wide={kind === "area"}>{input(t[k], (v) => set(k, v), kind, spec.defaults[k])}</Field>)}</div>
           </Card>
         ))}
         {spec.key === "story" && letter && (

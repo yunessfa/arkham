@@ -6,7 +6,7 @@ import { AIcon, Badge, BarChart, Card, Field, Kpi, RankList, shortDay, useNotice
 import { ProductsManager } from "./Products";
 import { ArticlesManager } from "./Articles";
 import { PagesEditor } from "./Pages";
-import { AssetsManager, AuditList, CategoriesManager, ComingSoonSwitch, ContactForm, CouponsManager, CustomersList, OrdersManager, ReviewsManager, ShippingManager, StockManager, SupportInbox } from "./Records";
+import { AssetsManager, AuditList, CategoriesManager, ComingSoonSwitch, ContactForm, CouponsManager, CustomersList, OrdersManager, ReviewsManager, ShippingManager, StockManager, SupportInbox, TONE } from "./Records";
 import "./admin.css";
 
 const NAV: { group: string; items: [string, string, string][] }[] = [
@@ -42,7 +42,7 @@ export function AdminApp() {
   const asked = params.get("tab") === "content" ? "pages" : params.get("tab") || ""; // old address
   const tab = TITLES[asked] ? asked : "dashboard";
   const [open, setOpen] = useState(false);
-  const go = (k: string) => { setParams({ tab: k }); setOpen(false); window.scrollTo({ top: 0 }); };
+  const go = (k: string, status = "") => { setParams(status ? { tab: k, status } : { tab: k }); setOpen(false); window.scrollTo({ top: 0 }); };
   const [title, sub] = TITLES[tab];
   return (
     <main className="ax" id="admin">
@@ -65,9 +65,9 @@ export function AdminApp() {
           ))}
         </nav>
         <div className="ax-side-foot">
-          <Link to="/" className="ax-nav"><AIcon name="eye" size={19} />دیدن سایت</Link>
-          {session?.user?.is_superuser !== false && <a href="/django-admin/" target="_blank" rel="noreferrer" className="ax-nav"><AIcon name="shield" size={19} />مدیریت فنی<AIcon name="ext" size={14} /></a>}
-          <button className="ax-nav" onClick={async () => { await api("accounts/logout/", "POST", {}); location.assign("/"); }}><AIcon name="close" size={19} />خروج</button>
+          <Link to="/" className="ax-nav"><AIcon name="eye" size={18} />دیدن سایت</Link>
+          {session?.user?.is_superuser !== false && <a href="/django-admin/" target="_blank" rel="noreferrer" className="ax-nav"><AIcon name="shield" size={18} />مدیریت فنی</a>}
+          <button className="ax-nav" onClick={async () => { await api("accounts/logout/", "POST", {}); location.assign("/"); }}><AIcon name="close" size={18} />خروج</button>
         </div>
       </aside>
       {open && <div className="ax-scrim" onClick={() => setOpen(false)} />}
@@ -109,33 +109,40 @@ function delta(now: number, before: number) {
   return (p >= 0 ? "▲ " : "▼ ") + fa(Math.abs(p)) + "٪ نسبت به دیروز";
 }
 
-function Dashboard({ go }: { go: (k: string) => void }) {
+/** "1,200 تومان" with a quieter unit, so large amounts stay on one line. */
+const amount = (n: any) => <>{fa(n)} <small>تومان</small></>;
+
+function Dashboard({ go }: { go: (k: string, status?: string) => void }) {
   const d = useData("admin/dashboard/"), a = useData("admin/analytics/?days=30");
   const s = d.data, t = a.data;
   if (d.error || a.error) return <p className="ax-err">{d.error || a.error}</p>;
   if (!s || !t) return <div className="ax-skeleton" />;
   const todo = [
-    s.pending ? [fa(s.pending) + " سفارش منتظر پرداخت", "orders"] : null,
+    s.to_prepare ? [fa(s.to_prepare) + " سفارش پرداخت‌شده برای آماده‌سازی", "orders", "paid"] : null,
+    s.to_ship ? [fa(s.to_ship) + " سفارش آمادهٔ ارسال", "orders", "processing"] : null,
+    s.to_review ? [fa(s.to_review) + " سفارش نیازمند بررسی مالی", "orders", "review"] : null,
+    s.new_messages ? [fa(s.new_messages) + " پیام بی‌پاسخ", "support"] : null,
+    s.new_reviews ? [fa(s.new_reviews) + " نظر منتظر تأیید", "reviews"] : null,
     s.low_stock?.length ? [fa(s.low_stock.length) + " مورد رو به اتمام", "variants"] : null,
-  ].filter(Boolean) as [string, string][];
+  ].filter(Boolean) as [string, string, string?][];
   return (
     <div className="ax-stack">
-      <div className="ax-kpis">
-        <Kpi icon="users" label="بازدیدکنندهٔ امروز" value={fa(t.today.visitors)} hint={delta(t.today.visitors, t.yesterday.visitors)} tone={t.today.visitors >= t.yesterday.visitors ? "up" : "down"} />
-        <Kpi icon="eye" label="بازدید صفحه‌ها (۳۰ روز)" value={fa(t.month.views)} hint={fa(t.month.visitors) + " بازدیدکننده"} />
-        <Kpi icon="card" label="فروش تأییدشده" value={money(s.paid_revenue)} hint={"امروز: " + money(s.today_revenue)} />
-        <Kpi icon="bag" label="سفارش‌ها" value={fa(s.orders)} hint={fa(s.pending) + " منتظر پرداخت · " + fa(s.shipped) + " ارسال‌شده"} tone={s.pending ? "warn" : undefined} />
-        <Kpi icon="chart" label="نرخ تبدیل (۳۰ روز)" value={t.conversion === null ? "—" : fa(t.conversion) + "٪"} hint="سفارش پرداخت‌شده به ازای هر بازدیدکننده" />
-        <Kpi icon="users" label="مشتریان" value={fa(s.customers)} />
-      </div>
       {todo.length > 0 && (
         <div className="ax-todo">
           <b>کارهای امروز</b>
-          {todo.map(([text, k]) => <button key={k} onClick={() => go(k)}>{text}<AIcon name="up" size={14} /></button>)}
+          {todo.map(([text, k, status]) => <button key={text} className="ax-link" onClick={() => go(k, status)}>{text}</button>)}
         </div>
       )}
+      <div className="ax-kpis is-three">
+        <Kpi icon="users" label="بازدیدکنندهٔ امروز" value={fa(t.today.visitors)} hint={delta(t.today.visitors, t.yesterday.visitors)} tone={t.today.visitors >= t.yesterday.visitors ? "up" : "down"} />
+        <Kpi icon="eye" label="بازدید صفحه‌ها (۳۰ روز)" value={fa(t.month.views)} hint={fa(t.month.visitors) + " بازدیدکننده"} />
+        <Kpi icon="card" label="فروش تأییدشده" value={amount(s.paid_revenue)} hint={"امروز: " + money(s.today_revenue)} />
+        <Kpi icon="bag" label="سفارش‌ها" value={fa(s.orders)} hint={fa(s.pending) + " منتظر پرداخت · " + fa(s.shipped) + " ارسال‌شده"} />
+        <Kpi icon="chart" label="نرخ تبدیل (۳۰ روز)" value={t.conversion === null ? "—" : fa(t.conversion) + "٪"} hint="سفارش پرداخت‌شده به بازدیدکننده" />
+        <Kpi icon="users" label="مشتریان" value={fa(s.customers)} hint="حساب ساخته‌شده در سایت" />
+      </div>
       <div className="ax-cols">
-        <Card title="بازدیدکننده‌های روزانه" sub="۳۰ روز گذشته · روی هر ستون بروید تا عدد دقیق را ببینید" actions={<button className="ax-link" onClick={() => go("analytics")}>آمار کامل</button>}>
+        <Card title="بازدیدکننده‌های روزانه" sub="۳۰ روز گذشته" actions={<button className="ax-link" onClick={() => go("analytics")}>آمار کامل</button>}>
           <BarChart data={t.series} value={(x) => x.visitors} label={(x) => shortDay(x.day)} unit="بازدیدکننده" />
           {t.since && <p className="ax-note">آمار بازدید از {new Date(t.since + "T12:00:00").toLocaleDateString("fa-IR")} ثبت می‌شود. بازدید خود مدیران شمرده نمی‌شود.</p>}
         </Card>
@@ -146,10 +153,10 @@ function Dashboard({ go }: { go: (k: string) => void }) {
       <div className="ax-cols">
         <Card title="آخرین سفارش‌ها" actions={<button className="ax-link" onClick={() => go("orders")}>همهٔ سفارش‌ها</button>}>
           {s.recent_orders?.length ? (
-            <div className="ax-table-wrap"><table className="ax-table">
+            <div className="ax-table-wrap"><table className="ax-table is-recent">
               <thead><tr><th>گیرنده</th><th>وضعیت</th><th>مبلغ</th><th>تاریخ</th></tr></thead>
               <tbody>{s.recent_orders.map((o: any) => (
-                <tr key={o.id}><td><b>{o.address?.recipient}</b></td><td><Badge tone={o.status === "pending" ? "warn" : o.status === "cancelled" ? "bad" : "ok"}>{statuses[o.status] || o.status}</Badge></td><td>{money(o.total)}</td><td>{date(o.created_at)}</td></tr>
+                <tr key={o.id}><td><b>{o.address?.recipient}</b></td><td><Badge tone={TONE[o.status]}>{statuses[o.status] || o.status}</Badge></td><td>{money(o.total)}</td><td title={date(o.created_at)}>{new Date(o.created_at).toLocaleDateString("fa-IR", { month: "short", day: "numeric" })}</td></tr>
               ))}</tbody>
             </table></div>
           ) : <p className="ax-empty">هنوز سفارشی ثبت نشده است.</p>}

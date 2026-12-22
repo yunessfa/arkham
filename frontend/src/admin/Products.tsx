@@ -32,7 +32,7 @@ export function ProductsManager() {
                 <span className="ax-product-meta">
                   {p.min_price !== null ? <span>از {money(p.min_price)}</span> : <span>بدون قیمت</span>}
                   <Badge tone={p.stock <= 0 ? "bad" : p.stock <= 5 ? "warn" : "ok"}>{p.stock <= 0 ? "ناموجود" : "موجودی " + fa(p.stock)}</Badge>
-                  {p.active ? <Badge tone="gold">فعال</Badge> : <Badge>پیش‌نویس</Badge>}
+                  {!p.active && <Badge>خاموش</Badge>}
                   {p.featured && <Badge tone="gold">ویژه</Badge>}
                 </span>
               </span>
@@ -165,18 +165,18 @@ function VariantRow({ v, save, stock }: { v: any; save: (v: any, b: any) => void
   const [price, setPrice] = useState(String(v.price)), [delta, setDelta] = useState(""), [reason, setReason] = useState("");
   const available = v.stock - v.reserved;
   return (
-    <div className={"ax-variant" + (v.active ? "" : " is-off")}>
-      <div className="ax-variant-id"><b>{fa(v.weight_g)} گرم</b><small dir="ltr">{v.sku}</small></div>
+    <div className={"ax-variant" + (v.active ? "" : " is-off")} title={v.sku}>
+      <div className="ax-variant-id">
+        <b>{fa(v.weight_g)} گرم</b>
+        <Badge tone={available <= 0 ? "bad" : available <= 5 ? "warn" : "ok"}>{fa(available)} قابل فروش</Badge>
+        <small>{fa(v.stock)} در انبار · {fa(v.reserved)} رزرو</small>
+      </div>
       <form className="ax-inline" onSubmit={(e) => { e.preventDefault(); save(v, { price: Number(toLatin(price)) }); }}>
         <Field label="قیمت (تومان)"><input dir="ltr" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
         <button disabled={Number(toLatin(price)) === v.price}>ذخیره</button>
       </form>
-      <div className="ax-variant-stock">
-        <Badge tone={available <= 0 ? "bad" : available <= 5 ? "warn" : "ok"}>{fa(available)} قابل فروش</Badge>
-        <small>{fa(v.stock)} در انبار · {fa(v.reserved)} رزرو</small>
-      </div>
       <form className="ax-inline" onSubmit={(e) => { e.preventDefault(); stock(v, Number(toLatin(delta)), reason || "تغییر از پنل محصولات"); setDelta(""); setReason(""); }}>
-        <Field label="افزایش/کاهش موجودی" hint="مثلاً ۲۰ یا ‎-3"><input dir="ltr" inputMode="numeric" value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="+20" /></Field>
+        <Field label="کم یا زیاد کردن"><input dir="ltr" inputMode="numeric" value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="+20" /></Field>
         <Field label="دلیل"><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="برداشت جدید" maxLength={200} /></Field>
         <button disabled={!delta || !Number(toLatin(delta))}>ثبت</button>
       </form>

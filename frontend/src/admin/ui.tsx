@@ -143,7 +143,7 @@ export function BarChart({ data, value, label, format = faNum, height = 190, uni
             <span>{label(data[hover])}</span>
           </div>
         )}
-        <div className="ax-chart-x" aria-hidden="true">{data.map((d, i) => <span key={i} style={{ width: 100 / n + "%" }}>{i % step === 0 || i === n - 1 ? label(d) : ""}</span>)}</div>
+        <div className="ax-chart-x" aria-hidden="true">{data.map((d, i) => <span key={i} style={{ width: 100 / n + "%" }}>{i === n - 1 || (i % step === 0 && n - 1 - i >= step) ? label(d) : ""}</span>)}</div>
       </div>
     </div>
   );

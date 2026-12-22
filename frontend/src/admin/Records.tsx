@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, date, day, fa, money, rows, statuses } from "../api";
 import { useData } from "../appContext";
 import { AIcon, Badge, Card, Field, Toggle, toLatin, useNotice } from "./ui";
@@ -64,24 +65,28 @@ function useSave(done?: () => void) {
   return { busy, run, n };
 }
 
-function Row({ title, sub, badges, onClick, actions, image }: { title: ReactNode; sub?: ReactNode; badges?: ReactNode; onClick?: () => void; actions?: ReactNode; image?: string }) {
+function Row({ title, sub, badges, value, onClick, actions, image }: { title: ReactNode; sub?: ReactNode; badges?: ReactNode; value?: ReactNode; onClick?: () => void; actions?: ReactNode; image?: string }) {
   return (
     <li className="ax-row">
       {image && <img src={image} alt="" loading="lazy" />}
       <div className="ax-row-main"><b>{title}</b>{sub && <small>{sub}</small>}</div>
       {badges && <div className="ax-row-badges">{badges}</div>}
+      {value && <b className="ax-row-value">{value}</b>}
       <div className="ax-row-actions">{actions}{onClick && <button onClick={onClick}><AIcon name="pen" size={15} />ویرایش</button>}</div>
     </li>
   );
 }
 
 /* ----------------------------------------------------------------- orders */
-const TONE: Record<string, "ok" | "warn" | "bad" | "muted" | "gold"> = { pending: "warn", paid: "gold", processing: "gold", shipped: "ok", delivered: "ok", cancelled: "muted", review: "bad" };
+export const TONE: Record<string, "ok" | "warn" | "bad" | "muted" | "gold"> = { pending: "warn", paid: "gold", processing: "gold", shipped: "ok", delivered: "ok", cancelled: "muted", review: "bad" };
 const PAY: Record<string, string> = { new: "شروع نشده", requesting: "در حال اتصال به بانک", pending: "در انتظار بانک", succeeded: "پرداخت موفق", failed: "ناموفق", unknown: "نامشخص؛ نیاز به بررسی" };
+/** The bank state is worth a second badge only when the order status does not already say it. */
+const payNote = (o: any) => (o.status !== "review" && ["requesting", "pending", "failed", "unknown"].includes(o.payment_state) ? <Badge>{PAY[o.payment_state]}</Badge> : null);
 const NEXT: Record<string, [string, string]> = { paid: ["processing", "شروع آماده‌سازی"], processing: ["shipped", "ثبت ارسال"], shipped: ["delivered", "ثبت تحویل"] };
 
 export function OrdersManager() {
-  const [st, setSt] = useState(""), [q, setQ] = useState(""), [page, setPage] = useState(1), [open, setOpen] = useState<any>(null);
+  const asked = useSearchParams()[0].get("status") || ""; // the dashboard links straight to one status
+  const [st, setSt] = useState(statuses[asked] ? asked : ""), [q, setQ] = useState(""), [page, setPage] = useState(1), [open, setOpen] = useState<any>(null);
   const src = useData("admin/orders/?status=" + st + "&q=" + encodeURIComponent(toLatin(q).trim()) + "&page=" + page);
   return (
     <div className="ax-stack">
@@ -94,10 +99,10 @@ export function OrdersManager() {
       <State src={src}>
         {(d) => !rows(d).length ? <EmptyNote icon="bag" title="سفارشی پیدا نشد" text={st || q ? "فیلتر یا جست‌وجو را تغییر دهید." : "سفارش‌های مشتری‌ها اینجا نشان داده می‌شود."} /> : (
           <>
-            <ul className="ax-rows">
+            <ul className="ax-rows is-orders">
               {rows(d).map((o: any) => (
-                <Row key={o.id} title={o.address?.recipient || "بدون نام"} sub={<>{date(o.created_at)} · {money(o.total)}{o.address?.city ? " · " + o.address.city : ""}</>}
-                  badges={<><Badge tone={TONE[o.status]}>{statuses[o.status]}</Badge><Badge>{PAY[o.payment_state] || o.payment_state}</Badge></>}
+                <Row key={o.id} title={o.address?.recipient || "بدون نام"} sub={<>{date(o.created_at)}{o.address?.city ? " · " + o.address.city : ""}</>} value={money(o.total)}
+                  badges={<><Badge tone={TONE[o.status]}>{statuses[o.status]}</Badge>{payNote(o)}</>}
                   actions={<button onClick={() => setOpen(o)}><AIcon name="eye" size={15} />جزئیات</button>} />
               ))}
             </ul>
@@ -300,7 +305,7 @@ function ShippingSheet({ s, onClose, onSaved }: { s: any; onClose: () => void; o
               <Field label="شهرهای محلی (منطقهٔ «داخل شهر»)" hint="با «،» جدا کنید"><input value={(t.local_cities || []).join("، ")} onChange={(e) => setT({ ...t, local_cities: list(e.target.value) })} /></Field>
               <p className="ax-hint">استان‌های همسایه:</p>
               <div className="ax-chips">{names.filter((p) => p !== t.origin_province).map((p) => <button type="button" key={p} aria-pressed={(t.near_provinces || []).includes(p)} onClick={() => flipNear(p)}>{p}</button>)}</div>
-              <table className="ax-table ax-preview">
+              <table className="ax-table ax-costs">
                 <caption>پیش‌نمایش هزینه (شیشهٔ یک‌کیلویی)</caption>
                 <thead><tr><th>مقصد</th><th>۱ شیشه</th><th>۲ شیشه</th><th>۴ شیشه</th></tr></thead>
                 <tbody>{ZONES.map(([z, label]) => <tr key={z}><th>{label}</th>{[1, 2, 4].map((j) => { const r = tariffPrice(t, z, j, 1000); return <td key={j}>{money(r.cost)}<small> · {fa(r.kg)} کیلو</small></td>; })}</tr>)}</tbody>
@@ -333,7 +338,7 @@ export function CategoriesManager() {
         {(d) => {
           const list = rows(d).filter((c: any) => hidden || c.active);
           return !list.length ? <EmptyNote icon="folder" title="دسته‌ای وجود ندارد" /> : (
-            <ul className="ax-rows">{list.map((c: any) => <Row key={c.id} title={c.name} sub={c.description} badges={<Badge tone={c.active ? "ok" : "muted"}>{c.active ? "روی سایت" : "خاموش"}</Badge>} onClick={() => setEdit(c)} />)}</ul>
+            <ul className="ax-rows">{list.map((c: any) => <Row key={c.id} title={c.name} sub={<span className="ax-clamp">{c.description}</span>} badges={<Badge tone={c.active ? "ok" : "muted"}>{c.active ? "روی سایت" : "خاموش"}</Badge>} onClick={() => setEdit(c)} />)}</ul>
           );
         }}
       </State>
@@ -373,13 +378,13 @@ export function StockManager() {
       </div>
       <State src={src}>
         {(d) => {
-          const list = rows(d).filter((p: any) => p.active && p.name.includes(q.trim())).flatMap((p: any) => p.variants.filter((v: any) => v.active).map((v: any) => ({ ...v, product: p.name, free: v.stock - v.reserved })))
+          const list = rows(d).filter((p: any) => p.active && p.name.includes(q.trim())).flatMap((p: any) => p.variants.filter((v: any) => v.active).sort((a: any, b: any) => a.weight_g - b.weight_g).map((v: any) => ({ ...v, product: p.name, free: v.stock - v.reserved })))
             .filter((v: any) => (only === "low" ? v.free > 0 && v.free <= 5 : only === "out" ? v.free <= 0 : true));
           return !list.length ? <EmptyNote title="موردی پیدا نشد" /> : (
             <div className="ax-table-wrap"><table className="ax-table ax-stock">
               <thead><tr><th>عسل</th><th>وزن</th><th>قیمت</th><th>آمادهٔ فروش</th><th>رزروشده</th><th><span className="visually-hidden">عملیات</span></th></tr></thead>
-              <tbody>{list.map((v: any) => (
-                <tr key={v.id}><td><b>{v.product}</b></td><td>{fa(v.weight_g)} گرم</td><td>{money(v.sale_price ?? v.price)}</td><td><Badge tone={v.free <= 0 ? "bad" : v.free <= 5 ? "warn" : "ok"}>{fa(v.free)}</Badge></td><td>{fa(v.reserved)}</td><td><button onClick={() => setEdit(v)}>تغییر موجودی</button></td></tr>
+              <tbody>{list.map((v: any, i: number) => (
+                <tr key={v.id} className={list[i - 1]?.product === v.product ? "is-same" : ""}><td><b>{v.product}</b></td><td>{fa(v.weight_g)} گرم</td><td>{money(v.sale_price ?? v.price)}</td><td><Badge tone={v.free <= 0 ? "bad" : v.free <= 5 ? "warn" : "ok"}>{fa(v.free)}</Badge></td><td>{fa(v.reserved)}</td><td><button onClick={() => setEdit(v)}>تغییر<span className="ax-wide-only"> موجودی</span></button></td></tr>
               ))}</tbody>
             </table></div>
           );
@@ -592,7 +597,7 @@ export function AuditList() {
     <State src={src}>
       {(d) => !rows(d).length ? <EmptyNote icon="list" title="هنوز تغییری ثبت نشده است" /> : (
         <>
-          <ul className="ax-rows">
+          <ul className="ax-rows is-dense">
             {rows(d).map((a: any) => (
               <Row key={a.id} title={(ACTIONS[a.action] || "رویداد سیستم") + (a.action.startsWith("admin.") || a.action.startsWith("internal_admin.") ? " " + (THINGS[a.object_type] || "") : "")} sub={<>{date(a.created_at)}{extra(a) && " · " + extra(a)}</>} badges={<Badge>{a.actor ? "کاربر " + fa(a.actor) : "خودکار"}</Badge>} />
             ))}

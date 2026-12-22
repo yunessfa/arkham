@@ -76,6 +76,8 @@ footer .wordmark .brand-type.brand-fa{font-size:38px}
 .mh-cat-copy strong{font-size:20px;font-weight:700}
 .mh-cat-copy small{font-size:13px;color:#fbd46d}
 .mh-cat-copy span{font-size:13px;line-height:1.9;color:#d9caa0}
+@media (min-width:821px){.mh-cats:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,1fr)}}
+@media (min-width:1100px){.mh-cats:has(>:nth-child(4):last-child){grid-template-columns:repeat(4,1fr)}}
 @media (max-width:820px){.mh-cats{grid-template-columns:1fr;max-width:420px;margin:auto}}
 
 /* Finder / details art */

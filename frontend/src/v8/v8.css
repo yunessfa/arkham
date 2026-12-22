@@ -23,7 +23,7 @@ textarea{min-height:110px;line-height:1.9}
 input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--d-muted) 75%,transparent)}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!important;border-color:var(--d-accent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--d-accent) 18%,transparent)!important}
 input[type=checkbox],input[type=radio]{min-height:0;width:20px;height:20px;accent-color:var(--d-accent);flex:none}
-select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--d-accent) 50%),linear-gradient(135deg,var(--d-accent) 50%,transparent 50%)!important;background-position:18px 52%,12px 52%!important;background-size:6px 6px!important;background-repeat:no-repeat!important;padding-left:36px!important}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--d-accent) 50%),linear-gradient(135deg,var(--d-accent) 50%,transparent 50%)!important;background-position:12px 52%,18px 52%!important;background-size:6px 6px!important;background-repeat:no-repeat!important;padding-left:36px!important}
 button.gold,.button.gold,.gold{background:linear-gradient(180deg,color-mix(in srgb,var(--d-accent) 88%,#fff),var(--d-accent))!important;border:0!important;color:var(--v-on-accent)!important;border-radius:12px!important;min-height:52px;padding:12px 22px;font-weight:600;letter-spacing:-.1px;justify-content:center;align-items:center;gap:8px;box-shadow:0 10px 22px -14px color-mix(in srgb,var(--d-accent) 90%,#000)!important;transition:transform .25s var(--v-ease),box-shadow .25s,filter .2s!important}
 .gold:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
 .gold:active:not(:disabled){transform:scale(.97)}

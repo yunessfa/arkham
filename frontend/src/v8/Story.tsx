@@ -236,20 +236,28 @@ export default function StoryPage() {
         <div className="wrap">
           <div className="sv-scale" aria-hidden="true"><span>روشن‌تر</span><i /><span>تیره‌تر</span></div>
           <ul className="sv-color-grid">
-            {colors.map((c) => (
-              <li key={c.slug}>
-                <Link className="sv-tone" to={"/products/" + c.slug} style={{ "--a": c.a, "--b": c.b } as any}>
+            {colors.map((c) => {
+              // The colour guide also covers honeys that are not on sale; only those on sale get a link.
+              const onSale = rows(products.data).some((p: any) => p.slug === c.slug);
+              const tone = { "--a": c.a, "--b": c.b } as any;
+              const card = (
+                <>
                   <span className="sv-tone-fill" aria-hidden="true" />
                   <span className="sv-tone-body">
                     <strong>عسل {c.name}</strong>
                     <span className="sv-tone-row"><em>رنگ</em><b>{c.tone}</b></span>
                     <span className="sv-tone-row"><em>طعم</em><b>{c.notes}</b></span>
                     <span className="sv-tone-row"><em>شکرک</em><b>{c.crystal}</b></span>
-                    <span className="sv-tone-go">دیدن این عسل</span>
+                    {onSale && <span className="sv-tone-go">دیدن این عسل</span>}
                   </span>
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={c.slug}>
+                  {onSale ? <Link className="sv-tone" to={"/products/" + c.slug} style={tone}>{card}</Link> : <div className="sv-tone" style={tone}>{card}</div>}
+                </li>
+              );
+            })}
           </ul>
         </div>
         <small className="sv-note wrap">رنگ و طعم هر برداشت به فصل، منطقه و ترکیب گل‌ها بستگی دارد. این راهنما کلی است، نه مشخصات یک محصول خاص.</small>

@@ -175,3 +175,16 @@ class DashboardPortable(Base):
         r = self.c.get("/api/v1/admin/dashboard/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(len(r.json()["daily_sales"]), 1)
+        self.assertEqual((r.json()["to_prepare"], r.json()["to_ship"], r.json()["to_review"]), (1, 0, 0))
+
+    def test_message_and_review_counts_need_their_own_permission(self):
+        from django.contrib.auth.models import Permission
+        from store.models import SupportMessage
+        SupportMessage.objects.create(name="n", email="n@example.com", message="m")
+        staff = get_user_model().objects.create_user("clerk", password="x" * 14, is_staff=True)
+        staff.user_permissions.set(Permission.objects.filter(codename__in=["view_order", "view_variant", "view_user"]))
+        self.c.force_authenticate(staff)
+        self.assertEqual(self.c.get("/api/v1/admin/dashboard/").json()["new_messages"], 0)
+        staff.user_permissions.add(Permission.objects.get(codename="view_supportmessage"))
+        self.c.force_authenticate(get_user_model().objects.get(pk=staff.pk))
+        self.assertEqual(self.c.get("/api/v1/admin/dashboard/").json()["new_messages"], 1)

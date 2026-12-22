@@ -867,6 +867,14 @@ class Dashboard(APIView):
                 "orders": Order.objects.count(),
                 "pending": Order.objects.filter(status="pending").count(),
                 "shipped": Order.objects.filter(status="shipped").count(),
+                "to_prepare": Order.objects.filter(status="paid").count(),
+                "to_ship": Order.objects.filter(status="processing").count(),
+                "to_review": Order.objects.filter(status="review").count(),
+                # Only for people who may open those lists.
+                "new_messages": SupportMessage.objects.filter(resolved=False).count()
+                if r.user.has_perm("store.view_supportmessage") else 0,
+                "new_reviews": Review.objects.filter(approved=False).count()
+                if r.user.has_perm("store.view_review") else 0,
                 "customers": get_user_model().objects.filter(is_staff=False).count(),
                 "low_stock": list(
                     Variant.objects.filter(

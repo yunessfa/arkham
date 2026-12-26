@@ -31,7 +31,7 @@ footer .wordmark .brand-type.brand-fa{font-size:38px}
 .mh-copy>*{max-width:520px}
 .noir-home .mh-copy .noir-kicker{letter-spacing:0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:10px}
 .mh-copy .noir-kicker::before{content:"";width:34px;height:1px;background:#fbd46d}
-.noir-home .mh-copy h1{font-size:clamp(38px,4.6vw,68px);font-weight:800;line-height:1.55;letter-spacing:-1px;margin:6px 0 4px;color:#fff6d8;text-shadow:0 4px 30px rgba(0,0,0,.6)}
+.noir-home .mh-copy h1{font-size:clamp(36px,3.7vw,54px);font-weight:800;line-height:1.55;letter-spacing:-1px;margin:6px 0 4px;color:#fff6d8;text-shadow:0 4px 30px rgba(0,0,0,.6)}
 .noir-home .mh-copy h1 em{font-style:normal;color:#ffc93a;text-shadow:0 0 28px rgba(255,190,60,.45)}
 .noir-home .mh-copy>p{font-size:17px;line-height:2.1;color:#eadcb0;margin:6px 0 22px}
 .noir-home .mh-copy>p.mh-slogan{font-size:clamp(20px,2vw,28px);font-weight:600;line-height:1.8;color:#fff6d8;margin:0}

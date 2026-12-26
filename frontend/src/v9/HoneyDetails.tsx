@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { fa } from "../api";
 import { Icon } from "../v8/icons";
 import { FlowerScene } from "./Flora";
-import { CRYSTAL_LABEL, needLabel, purposeLabel, type HoneyProfile } from "./honey";
+import { CRYSTAL_LABEL, needLabel, purposeLabel, flowerLabel, type HoneyProfile } from "./honey";
 import beeFlower from "../design/assets/bee-small.webp";
 import meadow from "../design/assets/meadow-small.webp";
 import beeComb from "./assets/bee-comb.webp";
@@ -23,7 +23,7 @@ export function HoneyBadges({ h }: { h: HoneyProfile }) {
   return (
     <ul className="honey-badges" aria-label="مشخصات کوتاه">
       <li><span className="hb-swatch" style={{ "--a": h.hex[0], "--b": h.hex[1] } as any} />{h.color}</li>
-      <li><Icon name="leaf" size={16} />گل {h.flower}</li>
+      <li><Icon name="leaf" size={16} />{flowerLabel(h.flower)}</li>
       <li><Icon name="shield" size={16} />{h.region} · {h.season}</li>
     </ul>
   );
@@ -70,7 +70,7 @@ export function FlowerStory({ h, name }: { h: HoneyProfile; name: string }) {
         <FlowerScene h={h} label={name} />
         <div className="fs-copy">
           {h.latin && <span className="fs-kicker" dir="ltr">{h.latin}</span>}
-          <h2 id="flower-story-title">زنبورها روی گل {h.flower}</h2>
+          <h2 id="flower-story-title">زنبورها روی {flowerLabel(h.flower)}</h2>
           <p>{h.plant}</p>
           <dl className="fs-facts">
             <div><dt>منطقه</dt><dd>{h.region}</dd></div>

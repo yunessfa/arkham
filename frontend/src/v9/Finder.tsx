@@ -8,7 +8,7 @@ import { BeeMark } from "../story/Bee";
 import { Icon, type IconName } from "../v8/icons";
 import { weightLabel } from "../v8/Shop";
 import { Flower, HoneyArt } from "./Flora";
-import { allProducts, BUDGETS, COLORS, emptyAnswers, NEEDS, PURPOSES, recommend, TASTES, WEIGHTS, type Answers, type Pick } from "./honey";
+import { flowerLabel, allProducts, BUDGETS, COLORS, emptyAnswers, NEEDS, PURPOSES, recommend, TASTES, WEIGHTS, type Answers, type Pick } from "./honey";
 import beeComb from "./assets/finder-bee.webp";
 
 type Step = { key: keyof Answers; title: string; hint: string; multi: boolean; max?: number };
@@ -68,7 +68,7 @@ function ResultCard({ pick, top = false, weight }: { pick: Pick; top?: boolean; 
         {top && <span className="f-badge"><BeeMark /> بهترین انتخاب برای شما</span>}
       </Link>
       <div className="f-result-body">
-        <span className="f-kicker">گل {h.flower} · {h.region}</span>
+        <span className="f-kicker">{flowerLabel(h.flower)} · {h.region}</span>
         <h3><Link to={"/products/" + p.slug}>{p.name}</Link></h3>
         {top && <p className="f-plant">{h.plant}</p>}
         {pick.reasons.length > 0 && <ul className="f-reasons">{pick.reasons.map((r) => <li key={r}><Icon name="check" size={14} />{r}</li>)}</ul>}

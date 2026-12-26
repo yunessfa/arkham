@@ -49,6 +49,7 @@ export const BUDGETS: [string, string, string][] = [
   ["mid", "متوسط", "۷۰۰ هزار تا ۱/۲ میلیون"],
   ["high", "بدون محدودیت", "بیش از ۱/۲ میلیون"],
 ];
+export const flowerLabel = (name: string) => (name.startsWith("گل") ? name : "گل " + name);
 export const needLabel = (k: string) => NEEDS.find((n) => n[0] === k)?.[1] || k;
 export const purposeLabel = (k: string) => PURPOSES.find((n) => n[0] === k)?.[1] || k;
 export const CRYSTAL_LABEL: Record<string, string> = { fast: "زود شکرک می‌زند", medium: "شکرک متوسط", slow: "دیر شکرک می‌زند" };

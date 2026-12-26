@@ -3,6 +3,7 @@
  * one component covers thirty flowers in both themes. `kind` is the flower's
  * shape family (spike, umbel, pea…) and `color` its petal colour.
  */
+import { flowerLabel } from "./honey";
 import { useId, type ReactNode } from "react";
 import { BeeMark } from "../story/Bee";
 import type { HoneyProfile } from "./honey";
@@ -69,7 +70,7 @@ export function HoneyArt({ h, name, className = "" }: { h: HoneyProfile; name: s
   const id = "ha" + useId().replace(/:/g, "");
   const short = name.replace(/^عسل\s*/, "");
   return (
-    <svg className={"honey-art " + className} viewBox="0 0 400 400" role="img" aria-label={name + "، تصویرسازی گل " + h.flower}>
+    <svg className={"honey-art " + className} viewBox="0 0 400 400" role="img" aria-label={name + "، تصویرسازی " + flowerLabel(h.flower)}>
       <defs>
         <radialGradient id={id + "bg"} cx="62%" cy="38%" r="75%"><stop offset="0" stopColor={h.hex[0]} stopOpacity=".32" /><stop offset=".55" stopColor="var(--art-bg)" stopOpacity="1" /><stop offset="1" stopColor="var(--art-bg-2)" /></radialGradient>
         <linearGradient id={id + "honey"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={h.hex[0]} /><stop offset="1" stopColor={h.hex[1]} /></linearGradient>

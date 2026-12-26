@@ -49,6 +49,15 @@ CATEGORY_TITLES = {
     "wild": "خرید عسل وحشی کوهستان",
 }
 
+# Search titles for information pages; the heading on the page stays as written in the admin panel.
+PAGE_TITLES = {
+    "faq": "پرسش‌های متداول خرید و نگهداری عسل",
+    "story": "داستان آرکام؛ زنبورداری و عسل طبیعی",
+}
+
+# Renamed product addresses: old slug -> current slug (301).
+RENAMED_PRODUCTS = {"honey-mxxpu65d": "wild-honey"}
+
 FA_DAYS = [("پنجشنبه", "Thursday"), ("چهارشنبه", "Wednesday"), ("سه‌شنبه", "Tuesday"), ("سه شنبه", "Tuesday"), ("دوشنبه", "Monday"), ("یکشنبه", "Sunday"), ("جمعه", "Friday"), ("شنبه", "Saturday")]
 WEEK = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
 
@@ -137,6 +146,34 @@ def _brand():
     return org, site, store
 
 
+def _offer_policies():
+    """Return and dispatch terms as published on /pages/shipping; keep both in step."""
+    returns = {
+        "@type": "MerchantReturnPolicy",
+        "applicableCountry": "IR",
+        "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+        "merchantReturnDays": 7,
+        "returnMethod": "https://schema.org/ReturnByMail",
+        "returnFees": "https://schema.org/ReturnFeesCustomerResponsibility",
+        "merchantReturnLink": settings.PUBLIC_ORIGIN + "/pages/shipping",
+    }
+    # The cost depends on weight and city, so it is left out rather than guessed.
+    shipping = {
+        "@type": "OfferShippingDetails",
+        "shippingDestination": {"@type": "DefinedRegion", "addressCountry": "IR"},
+        "deliveryTime": {
+            "@type": "ShippingDeliveryTime",
+            "handlingTime": {"@type": "QuantitativeValue", "minValue": 1, "maxValue": 2, "unitCode": "DAY"},
+        },
+    }
+    return {"hasMerchantReturnPolicy": returns, "shippingDetails": shipping}
+
+
+def _img(url, alt, eager=False):
+    return ('<img src="' + escape(url, quote=True) + '" alt="' + escape(alt, quote=True) + '"'
+            + (' fetchpriority="high"' if eager else ' loading="lazy"') + "/>")
+
+
 def _crumbs(*items):
     return {
         "@type": "BreadcrumbList",
@@ -147,13 +184,17 @@ def _crumbs(*items):
     }
 
 
+def _flower(name):
+    return name if name.startswith("گل") else "گل " + name
+
+
 def _honey_list(products, heading):
     """Readable catalogue for crawlers that do not run JavaScript."""
     rows = []
     for p in products:
         h = (p.specifications or {}).get("_honey") or {}
         bits = [b for b in [
-            "گل " + h["flower"] if h.get("flower") else "",
+            _flower(h["flower"]) if h.get("flower") else "",
             h.get("region", ""),
             "طعم " + "، ".join(h.get("taste", [])) if h.get("taste") else "",
         ] if b]
@@ -182,6 +223,8 @@ def _article_html(a):
     out = ["<article><h1>" + escape(a.title) + "</h1>"]
     if a.excerpt:
         out.append("<p>" + escape(a.excerpt) + "</p>")
+    if a.cover:
+        out.append("<figure>" + _img(a.cover.url, a.cover_alt or a.title, eager=True) + "</figure>")
     if not a.blocks:
         out += ["<p>" + escape(x) + "</p>" for x in a.plain_text()]
     names = {}
@@ -209,7 +252,7 @@ def _article_html(a):
         elif kind == "cta" and str(b.get("href") or "").startswith("/"):
             out.append('<p><a href="' + escape(b["href"], quote=True) + '">' + text(b, "label") + "</a></p>")
     out.append("</article>")
-    others = Article.live().exclude(pk=a.pk)[:4]
+    others = a.related(4)
     if others:
         out.append("<h2>مقاله‌های دیگر</h2>" + _article_links(others))
     return "".join(out)
@@ -323,7 +366,7 @@ def shell(request):
     if request.path == "/":
         title = HOME_TITLE
         seo = (
-            "<h1>آرکام؛ عسل طبیعی تک‌گل از کوهستان‌های ایران</h1>"
+            "<h1>عسل طبیعی تک‌گل از کوهستان‌های ایران</h1>"
             "<p>" + escape(HOME_DESCRIPTION) + "</p>"
             + _honey_list(_active_products(), "عسل‌های آرکام")
             + "<section><h2>دسته‌های عسل</h2><ul>" + "".join('<li><a href="/category/' + escape(c.slug, quote=True) + '">' + escape(c.name) + "</a></li>" for c in Category.objects.filter(active=True)) + "</ul></section>"
@@ -344,6 +387,8 @@ def shell(request):
         )
         if not p and path[1].startswith("demo-") and _active_products(slug=path[1][5:]).exists():
             return HttpResponsePermanentRedirect("/products/" + path[1][5:])
+        if not p and path[1] in RENAMED_PRODUCTS and _active_products(slug=RENAMED_PRODUCTS[path[1]]).exists():
+            return HttpResponsePermanentRedirect("/products/" + RENAMED_PRODUCTS[path[1]])
         if not p:
             code = 404
             title = "محصول یافت نشد | آرکام"
@@ -361,6 +406,10 @@ def shell(request):
             reading = _reading_for(p)
             if reading:
                 seo += "<section><h2>بخوانید</h2>" + _article_links(reading) + "</section>"
+            pictures = list(p.images.all())
+            if pictures:
+                seo = "".join(_img(i.image.url, i.alt or p.name, eager=n == 0) for n, i in enumerate(pictures)) + seo
+            policies = _offer_policies()
             # IRR is an ISO 4217 currency. Toman is converted only at this boundary.
             product = {
                 "@type": "Product",
@@ -383,6 +432,7 @@ def shell(request):
                         "url": origin + request.path,
                         "itemCondition": "https://schema.org/NewCondition",
                         "seller": {"@id": origin + "/#organization"},
+                        **policies,
                     }
                     for v in variants
                 ],
@@ -391,7 +441,7 @@ def shell(request):
             product["additionalProperty"] = [{"@type": "PropertyValue", "name": k, "value": v} for k, v in props if v]
             if variants:
                 product["weight"] = {"@type": "QuantitativeValue", "value": variants[0].weight_g, "unitCode": "GRM"}
-            images = [origin + i.image.url for i in p.images.all()]
+            images = [origin + i.image.url for i in pictures]
             if images:
                 product["image"] = images
                 og_image = images[0]
@@ -427,14 +477,14 @@ def shell(request):
                 og_image = origin + "/brand/og/" + c.slug + ".jpg"
                 og_size = True
             description = _meta(" ".join(paras[:2]), ("از جمله " + "، ".join(names) + " در شیشهٔ نیم‌کیلویی و یک‌کیلویی.") if names else "")
-            seo = "<h1>" + escape(c.name) + "</h1>" + "".join("<p>" + escape(x) + "</p>" for x in paras) + _honey_list(_active_products(category=c), c.name)
+            seo = "<h1>" + escape(c.heading) + "</h1>" + "".join("<p>" + escape(x) + "</p>" for x in paras) + _honey_list(_active_products(category=c), c.name)
             graph.append(_crumbs(("خانه", "/"), ("فروشگاه", "/products"), (c.name, request.path)))
     elif len(path) == 2 and path[0] == "pages":
         c = SiteContent.objects.filter(key=path[1], published=True).exclude(key__in=SYSTEM_KEYS - {"contact"}).first()
         if not c:
             code = 404
         else:
-            title = c.title + " | آرکام"
+            title = PAGE_TITLES.get(c.key, c.title) + " | آرکام"
             description = _meta(c.body)
             sections = (c.settings or {}).get("sections") or []
             seo = (
@@ -625,7 +675,7 @@ def llms(r):
     ]
     for p in _active_products():
         h = (p.specifications or {}).get("_honey") or {}
-        extra = "، ".join(x for x in [("گل " + h["flower"]) if h.get("flower") else "", h.get("region", ""), "، ".join(h.get("taste", []))] if x)
+        extra = "، ".join(x for x in [(_flower(h["flower"])) if h.get("flower") else "", h.get("region", ""), "، ".join(h.get("taste", []))] if x)
         lines.append("- [" + p.name + "](" + origin + "/products/" + p.slug + ")" + (": " + extra if extra else ""))
     lines += ["", "## صفحه‌ها", "- [داستان آرکام](" + origin + "/pages/story)", "- [پرسش‌های متداول](" + origin + "/pages/faq)", "- [تماس](" + origin + "/contact)"]
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")

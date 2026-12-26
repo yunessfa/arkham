@@ -9,7 +9,7 @@ const PAGES: Spec[] = [
   {
     key: "page-home", title: "صفحهٔ اول", url: "/", defaults: HOME_TEXTS,
     sections: [
-      { title: "بالای صفحه", fields: [["hero_kicker", "متن کوچک بالای تیتر"], ["hero_line", "تیتر، خط اول"], ["hero_em", "تیتر، خط طلایی"], ["hero_text", "توضیح", "area"], ["hero_shop", "دکمهٔ فروشگاه"], ["hero_finder", "دکمهٔ عسل‌یاب"]] },
+      { title: "بالای صفحه", fields: [["hero_kicker", "متن کوچک بالای تیتر"], ["hero_title", "تیتر اصلی (برای گوگل هم مهم است)"], ["hero_line", "شعار، بخش اول"], ["hero_em", "شعار، بخش طلایی"], ["hero_text", "توضیح", "area"], ["hero_shop", "دکمهٔ فروشگاه"], ["hero_finder", "دکمهٔ عسل‌یاب"]] },
       { title: "معرفی زنبور", fields: [["meet_kicker", "متن کوچک"], ["meet_line1", "تیتر، خط اول"], ["meet_line2", "تیتر، خط دوم"], ["meet_text", "توضیح", "area"], ["meet_button", "دکمه"]] },
       { title: "دربارهٔ آرکام", fields: [["about_title", "عنوان بخش"], ["about_kicker", "متن کوچک"], ["about_line1", "تیتر، خط اول"], ["about_line2", "تیتر، خط دوم"], ["about_text", "توضیح", "area"], ["about_button", "دکمه"]] },
       { title: "دسته‌بندی‌ها و محصولات", fields: [["cats_title", "عنوان دسته‌بندی‌ها"], ["cats_text", "توضیح دسته‌بندی‌ها"], ["shop_title", "عنوان محصولات"], ["shop_button", "دکمهٔ زیر محصولات"]] },

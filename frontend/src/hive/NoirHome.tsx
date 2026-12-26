@@ -32,7 +32,8 @@ export default function NoirHome({products,categories,loading,error,categoryErro
   <div className="mh-particles" aria-hidden="true">{particles.map((s,i)=><span key={i} style={s}/>)}</div>
   <div className="mh-copy">
    <span className="noir-kicker">{T.hero_kicker}</span>
-   <h1 id="noir-hero-title" className="bee-anchor">{T.hero_line}<br/><em>{T.hero_em}</em></h1>
+   <h1 id="noir-hero-title" className="bee-anchor">{T.hero_title}</h1>
+   <p className="mh-slogan">{T.hero_line} <em>{T.hero_em}</em></p>
    <p>{T.hero_text}</p>
    <div className="mh-actions"><Link className="noir-button noir-button-solid" to="/products">{T.hero_shop}</Link><Link className="noir-button" to="/honey-finder">{T.hero_finder}</Link></div>
   </div>

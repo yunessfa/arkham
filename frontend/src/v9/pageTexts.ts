@@ -49,6 +49,7 @@ export const STORY_TEXTS = {
 
 export const HOME_TEXTS = {
   hero_kicker: "عسل طبیعی آرکام",
+  hero_title: "عسل طبیعی تک‌گل از کوهستان‌های ایران",
   hero_line: "در تاریکیِ کندو،",
   hero_em: "طلا ساخته می‌شود.",
   hero_text: "هر شیشهٔ آرکام، حاصل هزاران پرواز است؛ آرام، صبور و طلایی.",

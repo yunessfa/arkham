@@ -20,7 +20,7 @@ export const visibleSpecs = (p: any) => Object.entries(p?.specifications || {}).
 export const PURPOSES: [string, string, string][] = [
   ["daily", "صبحانه و مصرف روزانه", "jar"],
   ["gift", "هدیه دادن", "gift"],
-  ["wellness", "خواص درمانی و دارویی", "leaf"],
+  ["wellness", "مصرف سنتی", "leaf"],
   ["kids", "برای بچه‌ها", "heart"],
   ["tea", "کنار چای و دمنوش", "drop"],
 ];

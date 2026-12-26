@@ -43,9 +43,11 @@ class VariantSerializer(serializers.ModelSerializer):
 
 
 class CategorySerializer(serializers.ModelSerializer):
+    heading = serializers.CharField(read_only=True)
+
     class Meta:
         model = Category
-        fields = ["id", "name", "slug", "description"]
+        fields = ["id", "name", "slug", "description", "heading"]
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -240,12 +242,30 @@ def validate_blocks(blocks):
     return clean
 
 
+class ArticleCardSerializer(serializers.ModelSerializer):
+    published_on = serializers.DateTimeField(read_only=True)
+
+    class Meta:
+        model = Article
+        fields = ["title", "slug", "excerpt", "cover", "cover_alt", "published_on"]
+
+
 class ArticleSerializer(serializers.ModelSerializer):
     published_on = serializers.DateTimeField(read_only=True)
 
     class Meta:
         model = Article
         fields = ["title", "slug", "excerpt", "body", "blocks", "cover", "cover_alt", "published_on", "updated_at"]
+
+
+class ArticleDetailSerializer(ArticleSerializer):
+    related = serializers.SerializerMethodField()
+
+    class Meta(ArticleSerializer.Meta):
+        fields = ArticleSerializer.Meta.fields + ["related"]
+
+    def get_related(self, obj) -> list[dict]:
+        return ArticleCardSerializer(obj.related(3), many=True, context=self.context).data
 
 
 class SiteContentSerializer(serializers.ModelSerializer):

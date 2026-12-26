@@ -1059,9 +1059,7 @@ function PageTitle({ text }: { text: string }) {
   }, [text]);
   return null;
 }
-function MoreArticles({ slug }: { slug: string }) {
-  const { data } = useData("articles/");
-  const list = rows(data).filter((x: any) => x.slug !== slug).slice(0, 3);
+function MoreArticles({ list }: { list: any[] }) {
   if (!list.length) return null;
   return (
     <section className="more-articles" aria-label="مقاله‌های دیگر">
@@ -1122,7 +1120,7 @@ function ArticlePage() {
                 همهٔ مقاله‌ها
               </Link>
             </div>
-            <MoreArticles slug={a.slug} />
+            <MoreArticles list={a.related || []} />
             <PageTitle text={a.title + " | مجلهٔ آرکام"} />
           </Page>
         );

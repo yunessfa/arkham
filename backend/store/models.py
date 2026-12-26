@@ -15,6 +15,13 @@ class Category(models.Model):
     description = models.TextField(blank=True)
     active = models.BooleanField(default=True)
 
+    # Page headings for categories whose menu name says too little on its own.
+    HEADINGS = {"wild": "عسل وحشی کوهستان"}
+
+    @property
+    def heading(self):
+        return self.HEADINGS.get(self.slug, self.name)
+
     def __str__(self):
         return self.name
 
@@ -309,6 +316,30 @@ class Article(models.Model):
     def modified_on(self):
         # A scheduled article is written before it appears, so its edit time can be older than its date.
         return max(self.updated_at, self.published_on)
+
+    TOPICS = (
+        "آویشن", "گون", "کنار", "شکرک", "بهارنارنج", "مرکبات", "تک‌گل", "هدیه", "یلدا", "رنگ", "تیره",
+        "طعم", "آزمایش", "طبیعی", "بخر", "انتخاب", "نگه", "کیک", "زنبور", "کندو",
+    )
+
+    def _topics(self):
+        # "کُنار" is also written without the vowel mark.
+        text = (self.title + " " + self.excerpt).replace("\u064f", "")
+        return {w for w in self.TOPICS if w in text}
+
+    def _products(self):
+        return {b.get("slug") for b in self.blocks or [] if b.get("type") == "product"}
+
+    def related(self, limit=3):
+        """Live articles on the same subject first: linked in the text, then shared topics and products, then newest."""
+        links = {str(b.get("href") or "").rsplit("/", 1)[-1] for b in self.blocks or [] if b.get("type") == "cta"}
+        topics, products = self._topics(), self._products()
+
+        def score(a):
+            return 5 * (a.slug in links) + 2 * len(topics & a._topics()) + len(products & a._products())
+
+        # sorted() is stable, so equal scores keep the newest-first order.
+        return sorted(type(self).live().exclude(pk=self.pk), key=score, reverse=True)[:limit]
 
     def plain_text(self):
         """All readable text, for search engines and the excerpt fallback."""

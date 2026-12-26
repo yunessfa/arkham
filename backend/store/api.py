@@ -183,6 +183,9 @@ class ArticleView(PublicRead):
     serializer_class = ArticleSerializer
     lookup_field = "slug"
 
+    def get_serializer_class(self):
+        return ArticleDetailSerializer if self.action == "retrieve" else ArticleSerializer
+
     def get_queryset(self):
         return Article.live()
 

@@ -171,7 +171,7 @@ export function CollectionPage() {
   return (
     <main className="page wrap shop-page">
       <header className="shop-hero">
-        <h1 tabIndex={-1}>{category ? category.name : T.shop_title}</h1>
+        <h1 tabIndex={-1}>{category ? category.heading || category.name : T.shop_title}</h1>
         <p>{category?.description ? cleanText(category.description).split(/\n\s*\n/)[0] : T.shop_text}</p>
         <span className="shop-hero-hex" aria-hidden="true"><HexMark /></span>
         <Link className="shop-finder" to="/honey-finder"><Icon name="search" size={18} />{T.shop_finder}</Link>
@@ -216,7 +216,7 @@ export function CollectionPage() {
       )}
       {category && cleanText(category.description).split(/\n\s*\n/).length > 1 && (
         <section className="shop-about">
-          <h2>دربارهٔ {category.name}</h2>
+          <h2>دربارهٔ {category.heading || category.name}</h2>
           {cleanText(category.description).split(/\n\s*\n/).slice(1).map((x: string, i: number) => <p key={i}>{x.trim()}</p>)}
         </section>
       )}

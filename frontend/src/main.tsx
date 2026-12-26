@@ -56,6 +56,7 @@ import { ContactPage, SiteFooter } from "./v9/Site";
 import "./v9/v9.css";
 import "./order.css";
 import "./theme.css";
+import "./v9/footer.css";
 function ErrorBox({ message }: { message: string }) {
   return message ? (
     <p className="error" role="alert">

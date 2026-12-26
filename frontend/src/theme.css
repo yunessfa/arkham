@@ -33,7 +33,6 @@ footer.ft .ft-cta h2 { font-weight: 700; font-size: clamp(22px, 4.2vw, 34px) !im
 #content .sv-cover h1 { font-weight: 800; }
 #content :is(.noir-kicker, .sv-kicker, .eyebrow, .shop-card-kicker) { font-family: Vazir, Tahoma, sans-serif !important; font-size: 13.5px !important; letter-spacing: 0 !important; }
 .drawer .drawer-kicker { font: 700 18px/1.5 Vazir, Tahoma, sans-serif; letter-spacing: 0; color: var(--t-gold); }
-footer.ft .ft-logo b { font: 700 22px/1.4 Vazir, Tahoma, sans-serif; letter-spacing: 0; }
 
 /* ------------------------------------------------------------ buttons: one shape */
 #content :is(.noir-button, .button, .gold, .shop-finder, .sv-scroll),
@@ -204,8 +203,6 @@ footer.ft .button { border-radius: var(--t-r-sm) !important; font-family: Vazir,
 @keyframes t-load { from { transform: translateX(0); } to { transform: translateX(122%); } }
 #content .sk { background: linear-gradient(100deg, #15120c 30%, #241d11 50%, #15120c 70%) !important; background-size: 300% 100% !important; }
 #content :is(.atelier-image, .noir-gallery-frame picture, .mh-cat-img, .article-image, .cart-thumb, .branded-fallback) { background-color: var(--t-card-2) !important; }
-footer.ft .ft-trust.is-waiting a { background: transparent; box-shadow: none; border: 1px solid #fbd46d1f; }
-footer.ft .ft-trust.is-waiting img { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .page-loader-bar::after { animation: none; width: 100%; }
 }

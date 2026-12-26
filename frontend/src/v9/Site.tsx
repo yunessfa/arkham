@@ -3,7 +3,6 @@ import { Link, useLocation } from "react-router-dom";
 import { api, rows } from "../api";
 import { useApp, useData } from "../appContext";
 import { COMMON_TEXTS, usePageTexts } from "./pageTexts";
-import { HexMark } from "../components/Atelier";
 import { BeeMark } from "../story/Bee";
 import { Icon } from "../v8/icons";
 import crest from "../assets/arkham-crest.webp";
@@ -70,9 +69,11 @@ function EnamadSeal() {
   if (!/(^|\.)arkam\.shop$/.test(host)) return null;
   return (
     <div className={"ft-trust" + (shown ? "" : " is-waiting")}>
-      <a referrerPolicy="origin" target="_blank" rel="noopener" href={ENAMAD} aria-label="نماد اعتماد الکترونیکی آرکام">
+      <a className="ft-seal" referrerPolicy="origin" target="_blank" rel="noopener" href={ENAMAD} aria-label="نماد اعتماد الکترونیکی آرکام">
+        <Icon name="shield" size={44} />
         <img onLoad={() => setShown(true)} referrerPolicy="origin" src={ENAMAD_LOGO} alt="نماد اعتماد الکترونیکی" style={{ cursor: "pointer" }} {...({ code: "32yzUaWXGuUcqG9hEeSBcUcBJ17ncyOR" } as any)} />
       </a>
+      <span aria-hidden="true">نماد اعتماد الکترونیکی</span>
     </div>
   );
 }
@@ -92,36 +93,45 @@ export function SiteFooter() {
   return (
     <footer className="ft">
       {!NO_PROMO.test(pathname) && <section className="ft-cta">
-        <div className="wrap ft-cta-inner ft-cta-v2">
-          <img className="ft-cta-art2" src={spoon} alt="" aria-hidden="true" loading="lazy" />
-          <h2>{T.cta_title}</h2>
-          <p>{T.cta_text}</p>
-          <Link className="button gold" to="/honey-finder">{T.cta_button}<Icon name="arrow" size={18} /></Link>
+        <div className="wrap">
+          <div className="ft-cta-card">
+            <div className="ft-cta-copy">
+              <h2>{T.cta_title}</h2>
+              <p>{T.cta_text}</p>
+              <Link className="button gold" to="/honey-finder">{T.cta_button}<Icon name="arrow" size={18} /></Link>
+            </div>
+            <img className="ft-cta-bee" src={spoon} alt="" loading="lazy" />
+          </div>
         </div>
       </section>}
-      <div className="wrap ft-main">
-        <div className="ft-brand">
-          <Link to="/" className="ft-logo" aria-label="خانه آرکام"><img src={crest} alt="" /><span><b>آرکام</b><small>عسل طبیعی از دل کندو</small></span></Link>
-          <p>{footer || "عسل طبیعی تک‌گل از کوهستان‌های ایران؛ برداشت‌شده با حوصله، بسته‌بندی‌شده با وسواس."}</p>
-          <div className="ft-contact">
-            <a href={phoneHref(phone)}><PhoneIcon /><span dir="ltr">{phoneLabel(phone)}</span></a>
-            <a href={"mailto:" + email}><MailIcon /><span dir="ltr">{email}</span></a>
-            <a href={"https://instagram.com/" + instagram} target="_blank" rel="noreferrer"><InstagramIcon /><span dir="ltr">@{instagram}</span></a>
-            {address && <Link to="/contact" className="ft-address"><PinIcon /><span>{faDigits(address)}</span></Link>}
+      <div className="ft-body">
+        <div className="wrap ft-main">
+          <div className="ft-brand">
+            <Link to="/" className="ft-logo" aria-label="خانه آرکام"><img src={crest} alt="" width="60" height="60" /><span><b>آرکام</b><small>عسل طبیعی از دل کندو</small></span></Link>
+            <p>{footer || "عسل طبیعی تک‌گل از کوهستان‌های ایران؛ برداشت‌شده با حوصله، بسته‌بندی‌شده با وسواس."}</p>
+            <FooterNewsletter title={T.newsletter_title} />
           </div>
-          <EnamadSeal />
+          <div className="ft-links">
+            <nav aria-label="پیوندهای پایین صفحه">
+              {cols.map(([title, links]) => (
+                <div className="ft-col" key={title}><h3>{title}</h3><ul>{links.map(([to, label]) => <li key={to}><Link to={to}>{label}</Link></li>)}</ul></div>
+              ))}
+            </nav>
+            <EnamadSeal />
+          </div>
         </div>
-        <nav className="ft-cols" aria-label="پیوندهای پایین صفحه">
-          {cols.map(([title, links]) => (
-            <div className="ft-col" key={title}><h3>{title}</h3><ul>{links.map(([to, label]) => <li key={to}><Link to={to}>{label}</Link></li>)}</ul></div>
-          ))}
-        </nav>
-        <FooterNewsletter title={T.newsletter_title} />
-      </div>
-      <div className="wrap ft-bottom">
-        <span className="ft-hex" aria-hidden="true"><HexMark /></span>
-        <span>© {year()} آرکام · همهٔ حقوق محفوظ است</span>
-        <span className="ft-note">{T.footer_note}</span>
+        <div className="wrap">
+          <div className={"ft-contact" + (address ? "" : " no-address")}>
+            <a href={phoneHref(phone)}><span className="ft-contact-icon"><PhoneIcon /></span><span className="ft-contact-text"><small>تلفن</small><strong dir="ltr">{phoneLabel(phone)}</strong></span></a>
+            <a href={"https://instagram.com/" + instagram} target="_blank" rel="noreferrer"><span className="ft-contact-icon"><InstagramIcon /></span><span className="ft-contact-text"><small>اینستاگرام</small><strong dir="ltr">@{instagram}</strong></span></a>
+            <a href={"mailto:" + email}><span className="ft-contact-icon"><MailIcon /></span><span className="ft-contact-text"><small>ایمیل</small><strong dir="ltr">{email}</strong></span></a>
+            {address && <Link to="/contact" className="ft-address"><span className="ft-contact-icon"><PinIcon /></span><span className="ft-contact-text"><small>آدرس فروشگاه</small><strong>{faDigits(address)}</strong></span></Link>}
+          </div>
+        </div>
+        <div className="wrap ft-bottom">
+          <span>© {year()} آرکام · همهٔ حقوق محفوظ است</span>
+          <span>{T.footer_note}</span>
+        </div>
       </div>
     </footer>
   );

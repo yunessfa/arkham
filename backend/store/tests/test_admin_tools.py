@@ -179,6 +179,24 @@ class ProductImageTests(Base):
         self.assertEqual(self.c.delete("/api/v1/admin/products/%d/" % p.pk).status_code, 405)
 
 
+class UploadFormatTests(Base):
+    def test_other_formats_are_refused_whatever_the_file_is_called(self):
+        u, p, v, a, s, cart = fixtures()
+        self.c.force_authenticate(self.boss)
+        files = {"svg": b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', "eps": b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 9 9\n%%EndComments\n"}
+        for fmt in ("GIF", "BMP", "TIFF"):
+            b = BytesIO()
+            Image.new("RGB", (9, 9)).save(b, fmt)
+            files[fmt] = b.getvalue()
+        for kind, raw in files.items():
+            for url, extra in (("images", {"product": p.pk, "position": 0}), ("media", {})):
+                with self.subTest(kind=kind, url=url):
+                    f = SimpleUploadedFile("photo.png", raw, content_type="image/png")
+                    r = self.c.post("/api/v1/admin/" + url + "/", {"image": f, "alt": "x", **extra}, format="multipart")
+                    self.assertEqual(r.status_code, 400, r.content)
+                    self.assertIn("image", r.data["error"])
+
+
 class PageTextsTests(Base):
     def test_story_texts_saved_and_public(self):
         from store.models import SiteContent

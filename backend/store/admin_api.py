@@ -25,6 +25,7 @@ from django.core.cache import cache
 
 from . import integrations
 from .models import Integration, MediaFile, Order, Product, VisitDay, VisitStat
+from .serializers import IMAGE_FORMATS
 from .services import audit
 
 BOT_RE = re.compile(r"bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|whatsapp|telegram|curl|wget|python|java/|go-http", re.I)
@@ -199,8 +200,8 @@ def _clean_image(f, limit=2400):
     if f.size > 8 * 1024 * 1024:
         raise serializers.ValidationError({"image": "حداکثر حجم تصویر ۸ مگابایت است."})
     try:
-        im = Image.open(f)
-        if im.format not in ("JPEG", "PNG", "WEBP") or im.width * im.height > 30_000_000:
+        im = Image.open(f, formats=IMAGE_FORMATS)
+        if im.width * im.height > 30_000_000:
             raise ValueError()
         im.load()
         im = im.convert("RGBA" if "A" in im.getbands() else "RGB")

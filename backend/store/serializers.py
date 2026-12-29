@@ -9,6 +9,10 @@ import uuid
 from .models import *
 
 
+# The only decoders an uploaded file may reach.
+IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
+
+
 class ImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductImage
@@ -337,6 +341,18 @@ def admin_serializer(model, readonly=()):
             fields = "__all__"
             read_only_fields = readonly
 
+        def to_internal_value(self, data):
+            # The image field itself tries every format Pillow knows; refuse other formats before that.
+            for name in ("image", "cover"):
+                f = data.get(name) if name in self.fields else None
+                if hasattr(f, "read"):
+                    try:
+                        Image.open(f, formats=IMAGE_FORMATS)
+                    except (UnidentifiedImageError, ValueError, OSError, Image.DecompressionBombError):
+                        raise serializers.ValidationError({name: ["تصویر معتبر نیست (JPG، PNG یا WEBP)."]})
+                    f.seek(0)
+            return super().to_internal_value(data)
+
         def validate(self, data):
             if model == Variant:
                 price = data.get("price", getattr(self.instance, "price", 0))
@@ -430,11 +446,8 @@ def admin_serializer(model, readonly=()):
             if f.size > 5 * 1024 * 1024:
                 raise serializers.ValidationError("حداکثر حجم تصویر ۵ مگابایت است.")
             try:
-                im = Image.open(f)
-                if (
-                    im.format not in ("JPEG", "PNG", "WEBP")
-                    or im.width * im.height > 20000000
-                ):
+                im = Image.open(f, formats=IMAGE_FORMATS)
+                if im.width * im.height > 20000000:
                     raise ValueError()
                 im.load()
                 im = im.convert("RGBA" if "A" in im.getbands() else "RGB")

@@ -147,15 +147,50 @@ class StoreTests(TestCase):
         self.assertEqual(o.payment.state, "unknown")
 
     def test_forged_callback_mock_rejected(self):
+        """The callback sends the browser to a page; it must never settle an order on its own."""
         o = self.order()
-        self.assertEqual(
-            self.client.get(
-                "/api/v1/payments/callback/?Authority=fake&Status=OK"
-            ).status_code,
-            400,
-        )
+        start_payment(o.pk, self.u)
+        o.payment.refresh_from_db()
+        # an invented authority, none at all, and the real authority of a non-Zarinpal payment
+        for query in (
+            "Authority=fake&Status=OK",
+            "Status=OK",
+            "Authority=" + o.payment.authority + "&Status=OK",
+        ):
+            with self.subTest(query=query):
+                r = self.client.get("/api/v1/payments/callback/?" + query)
+                self.assertEqual(r.status_code, 302)
+                self.assertEqual(r["Location"], "/account?payment=invalid")
+                self.assert_unpaid(o)
+
+    def assert_unpaid(self, o):
         o.refresh_from_db()
-        self.assertEqual(o.status, "pending")
+        o.payment.refresh_from_db()
+        self.v.refresh_from_db()
+        self.assertEqual((o.status, o.paid_at), ("pending", None))
+        self.assertNotEqual(o.payment.state, "succeeded")
+        self.assertIsNone(o.payment.reference)
+        self.assertEqual((self.v.stock, self.v.reserved), (10, 2))
+
+    def test_forged_success_for_a_real_zarinpal_payment_is_rejected(self):
+        """The buyer knows the authority of their own order and can open the callback with Status=OK."""
+        from unittest.mock import patch
+
+        o = self.order()
+        a = "A" + "0" * 35
+        Payment.objects.filter(order=o).update(provider="zarinpal", authority=a, state="pending")
+        url = "/api/v1/payments/callback/?Authority=" + a + "&Status=OK"
+        for reply, result in (
+            ({"side_effect": GatewayUnavailable("timeout")}, "unverified"),
+            ({"side_effect": GatewayRejected("not paid")}, "failed"),
+            ({"return_value": {"code": -51}}, "failed"),
+            ({"return_value": {}}, "failed"),
+        ):
+            with self.subTest(reply=reply), patch("store.payments.ZarinpalGateway.rpc", **reply) as rpc:
+                r = self.client.get(url)
+                self.assertEqual(r["Location"], "/orders/%s?payment=%s" % (o.pk, result))
+                self.assertEqual(rpc.call_args.args, ("verify", {"amount": 2200000, "authority": a}))
+                self.assert_unpaid(o)
 
     def test_cross_customer_order_denied(self):
         o = self.order()

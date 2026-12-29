@@ -125,6 +125,10 @@ class ZarinpalGateway:
         raise GatewayRejected("Payment was not verified")
 
 
+def valid_receipt(refnum):
+    return isinstance(refnum, str) and bool(re.fullmatch(r"[A-Za-z0-9+/=_-]{6,100}", refnum))
+
+
 class SepGateway:
     """Saman Electronic Payment (SEP / sep.shaparak.ir), token model, doc v3.6.
 
@@ -191,21 +195,26 @@ class SepGateway:
             pass  # SEP reverses unverified/mismatched transactions on its own as well
 
     def verify(self, p, refnum=None):
-        if not isinstance(refnum, str) or not re.fullmatch(r"[A-Za-z0-9+/=_-]{6,100}", refnum):
+        if not valid_receipt(refnum):
             raise GatewayRejected("Missing digital receipt")
         d = self.post(self.verify_url, {"RefNum": refnum, "TerminalNumber": int(self.terminal)})
         code = d.get("ResultCode")
         detail = d.get("TransactionDetail") or {}
         if code not in (0, 2) or not isinstance(detail, dict):
             raise GatewayRejected("Payment was not verified")
-        ok = (
-            str(detail.get("RefNum", refnum)) == refnum
-            and int(detail.get("OrginalAmount", -1)) == self.rial(p)
-            and str(detail.get("TerminalNumber", self.terminal)) == self.terminal
-        )
-        if not ok:
-            # Amount or terminal mismatch: give the money back and never deliver.
-            self.reverse(refnum)
+        try:
+            receipt, terminal = str(detail["RefNum"]), str(detail["TerminalNumber"])
+            amount = int(detail["OrginalAmount"])
+        except (KeyError, TypeError, ValueError):
+            # An incomplete answer proves nothing: neither deliver nor give money back.
+            raise GatewayUnavailable("Invalid gateway response")
+        if receipt != refnum or terminal != self.terminal:
+            raise GatewayRejected("Receipt does not belong to this payment")
+        if amount != self.rial(p):
+            # Give the money back only if this very call confirmed it. Code 2 means the receipt was
+            # confirmed earlier, so it may belong to another order that is already being shipped.
+            if code == 0:
+                self.reverse(refnum)
             raise GatewayRejected("Verified amount does not match the order")
         return refnum
 

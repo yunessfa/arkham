@@ -121,6 +121,65 @@ class SepTests(TestCase):
         self.assertEqual(Order.objects.get(pk=o.pk).status, "pending")
         self.assertTrue(any(u.endswith("/ReverseTransaction") for u, _ in fake.calls))
 
+    def second_order(self, token="SecondTok0123456"):
+        """Another order of the same buyer, with a different amount."""
+        from store.models import Cart, CartItem
+
+        self.cart = Cart.objects.get(user=self.u)
+        CartItem.objects.create(cart=self.cart, variant=self.v, quantity=1)
+        fake = FakeSep(token=token)
+        return self.start(fake)[0], fake
+
+    def test_receipt_of_a_paid_order_cannot_be_refunded_through_another_order(self):
+        fake = FakeSep()
+        o1, _ = self.start(fake)
+        self.callback(fake, Token=fake.token, State="OK", RefNum="RefPaid000001")
+        paid_rial = fake.amount
+        o2, fake2 = self.second_order()
+        self.assertNotEqual(o2.total, o1.total)
+        fake2.amount, fake2.calls = paid_rial, []  # the bank knows the receipt with the first amount
+        r = self.callback(fake2, Token=fake2.token, State="OK", RefNum="RefPaid000001")
+        self.assertEqual(r["Location"], "/orders/%s?payment=failed" % o2.pk)
+        self.assertEqual(fake2.calls, [])  # the bank is not even asked, so nothing is reversed
+        self.assertEqual(Order.objects.get(pk=o1.pk).status, "paid")
+        self.assertEqual(Order.objects.get(pk=o2.pk).status, "pending")
+
+    def test_receipt_confirmed_earlier_is_not_refunded(self):
+        fake = FakeSep(verify_code=2)
+        o, _ = self.start(fake)
+        fake.amount = 10
+        r = self.callback(fake, Token=fake.token, State="OK", RefNum="RefEarlier001")
+        self.assertEqual(r["Location"], "/orders/%s?payment=failed" % o.pk)
+        self.assertFalse(any(u.endswith("/ReverseTransaction") for u, _ in fake.calls))
+        self.assertEqual(Order.objects.get(pk=o.pk).status, "pending")
+
+    def test_forged_success_is_not_paid_when_the_bank_does_not_confirm(self):
+        fake = FakeSep(verify_code=-2)
+        o, _ = self.start(fake)
+        r = self.callback(fake, Token=fake.token, State="OK", Status="2", RefNum="RefForged0001")
+        self.assertEqual(r["Location"], "/orders/%s?payment=failed" % o.pk)
+        o.refresh_from_db()
+        self.assertEqual((o.status, o.paid_at, o.payment.reference), ("pending", None, None))
+
+    def test_incomplete_or_foreign_bank_answer_is_not_accepted(self):
+        fake = FakeSep()
+        o, _ = self.start(fake)
+        good = {"RefNum": "RefDetail0001", "TerminalNumber": 12345678, "OrginalAmount": int(o.total) * 10}
+        for change, result in (
+            ({"RefNum": None}, "failed"), ({"RefNum": "RefOther00001"}, "failed"), ({"TerminalNumber": 87654321}, "failed"),
+            ({"OrginalAmount": None}, "unverified"), ({"OrginalAmount": "x"}, "unverified"),
+        ):
+            with self.subTest(change=change), mock.patch(
+                "store.payments.SepGateway.post", return_value={"ResultCode": 0, "TransactionDetail": {**good, **change}}
+            ), mock.patch("store.payments.SepGateway.reverse") as reverse:
+                r = self.client.post("/payment/callback", {"Token": fake.token, "State": "OK", "RefNum": "RefDetail0001"})
+                self.assertEqual(r["Location"], "/orders/%s?payment=%s" % (o.pk, result))
+                reverse.assert_not_called()
+                self.assertEqual(Order.objects.get(pk=o.pk).status, "pending")
+        with mock.patch("store.payments.SepGateway.post", return_value={"ResultCode": 0, "TransactionDetail": {}}):
+            r = self.client.post("/payment/callback", {"Token": fake.token, "State": "OK", "RefNum": "RefDetail0001"})
+        self.assertEqual(r["Location"], "/orders/%s?payment=unverified" % o.pk)
+
     def test_unknown_token_is_rejected(self):
         r = self.callback(FakeSep(), Token="NoSuchToken0000", State="OK", RefNum="Ref0000001")
         self.assertEqual(r["Location"], "/account?payment=invalid")

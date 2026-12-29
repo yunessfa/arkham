@@ -1,14 +1,14 @@
 import uuid
 from decimal import Decimal
 from datetime import timedelta
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from django.conf import settings
 from . import integrations
 from .models import *
-from .payments import gateway, start_url, GatewayUnavailable, GatewayRejected, below_minimum, MIN_AMOUNT_MESSAGE
+from .payments import gateway, start_url, GatewayUnavailable, GatewayRejected, below_minimum, valid_receipt, MIN_AMOUNT_MESSAGE
 from .text import latin_digits, normalize_phone
 
 
@@ -348,6 +348,14 @@ def settle_payment(authority, actor=None, refnum=None):
         raise ValidationError("تراکنش شروع نشده است.")
     if p.amount_toman != o.total:
         raise ValidationError("مغایرت مبلغ سفارش و تراکنش؛ بررسی مالی لازم است.")
+    if valid_receipt(refnum):
+        # Before asking the bank: a wrong amount makes the gateway refund the receipt, so a receipt that
+        # already paid for another order must never get that far. The lock covers parallel callbacks.
+        if connection.vendor == "postgresql":
+            with connection.cursor() as c:
+                c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ["receipt:" + refnum])
+        if Payment.objects.filter(reference=refnum).exclude(pk=p.pk).exists():
+            raise ValidationError("این رسید پرداخت قبلاً استفاده شده است.")
     ref = gateway(p.provider).verify(p, refnum)
     if Payment.objects.filter(reference=ref).exclude(pk=p.pk).exists():
         # A digital receipt can be presented only once (double-spending guard).

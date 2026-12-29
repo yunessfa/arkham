@@ -69,6 +69,34 @@ class TrackingTests(Base):
         self.assertEqual(r.data["pages"][0]["key"], "/")
 
 
+class StaffRoleTests(Base):
+    def allow(self, *codenames):
+        from django.contrib.auth.models import Permission
+
+        self.staff.user_permissions.set(Permission.objects.filter(content_type__app_label="store", codename__in=codenames))
+        self.c.force_authenticate(get_user_model().objects.get(pk=self.staff.pk))  # drops cached permissions
+
+    def status(self, name):
+        return self.c.get("/api/v1/admin/" + name + "/").status_code
+
+    def test_sales_numbers_need_the_order_permission(self):
+        self.allow("change_article")
+        r = self.c.get("/api/v1/admin/analytics/")
+        self.assertEqual({(x["orders"], x["revenue"]) for x in r.data["series"]}, {(None, None)})
+        self.assertIsNone(r.data["conversion"])
+        self.allow("view_order")
+        r = self.c.get("/api/v1/admin/analytics/")
+        self.assertEqual({(x["orders"], x["revenue"]) for x in r.data["series"]}, {(0, 0)})
+
+    def test_catalogue_and_media_need_a_matching_role(self):
+        self.allow()
+        self.assertEqual((self.status("catalog"), self.status("media")), (403, 403))
+        self.allow("view_article", "change_article")
+        self.assertEqual((self.status("catalog"), self.status("media")), (200, 200))
+        self.allow("view_product")
+        self.assertEqual((self.status("catalog"), self.status("media")), (200, 403))
+
+
 class IntegrationTests(Base):
     def test_only_superuser_can_change_and_secrets_are_masked(self):
         self.c.force_authenticate(self.staff)

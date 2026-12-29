@@ -174,17 +174,25 @@ class AdminAnalytics(APIView):
         yesterday = VisitDay.objects.filter(day=today - timedelta(days=1)).first()
         t30 = total(30)
         orders30 = sum(x["orders"] for x in series[-30:])
+        sales = r.user.has_perm("store.view_order")
+        if not sales:  # visit numbers are for all staff, sales only for those who may see orders
+            for x in series:
+                x["orders"] = x["revenue"] = None
         return Response({
             "series": series,
             "today": total(1),
             "yesterday": {"views": yesterday.views if yesterday else 0, "visitors": yesterday.visitors if yesterday else 0},
             "week": total(7),
             "month": t30,
-            "conversion": round(100 * orders30 / t30["visitors"], 2) if t30["visitors"] else None,
+            "conversion": round(100 * orders30 / t30["visitors"], 2) if sales and t30["visitors"] else None,
             "pages": pages,
             "sources": top("source"),
             "since": (VisitDay.objects.order_by("day").values_list("day", flat=True).first() or today).isoformat(),
         })
+
+
+def has_any(user, *codenames):
+    return any(user.has_perm("store." + c) for c in codenames)
 
 
 def _clean_image(f, limit=2400):
@@ -211,10 +219,12 @@ class AdminMedia(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, r):
+        if not has_any(r.user, "view_mediafile", "add_mediafile", "change_article"):
+            return Response(status=403)
         return Response([{"id": m.id, "url": m.image.url, "alt": m.alt, "created_at": m.created_at} for m in MediaFile.objects.all()[:200]])
 
     def post(self, r):
-        if not r.user.has_perm("store.add_mediafile") and not r.user.has_perm("store.change_article"):
+        if not has_any(r.user, "add_mediafile", "change_article"):
             return Response(status=403)
         f = r.FILES.get("image")
         if not f:
@@ -374,6 +384,9 @@ class AdminCatalog(APIView):
     permission_classes = [permissions.IsAdminUser]
 
     def get(self, r):
+        # Also used to pick a product in an article and to name products in the review list.
+        if not has_any(r.user, "view_product", "view_article", "view_review"):
+            return Response(status=403)
         out = []
         qs = Product.objects.select_related("category").prefetch_related("variants", "images").order_by("sort_order", "-created_at")
         for p in qs:

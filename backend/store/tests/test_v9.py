@@ -83,7 +83,7 @@ class SeoTests(TestCase):
         self.assertContains(r, '"@type": "Organization"')
         self.assertContains(r, "info@arkam.shop")
         self.assertContains(r, 'href="/products/thyme"')
-        self.assertContains(r, '"telephone": "+98-51-34620297"')
+        self.assertContains(r, '"telephone": "+98-93-87892161"')
 
     def test_product_and_faq_schema(self):
         self.assertContains(self.client.get("/products/konar"), '"@type": "BreadcrumbList"')

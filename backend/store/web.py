@@ -7,11 +7,11 @@ from django.template.loader import render_to_string
 from .models import Product, Article, SiteContent, Category, SiteAsset
 
 
-SUPPORT_PHONE = "05134620297"
+SUPPORT_PHONE = "09387892161"  # used until contact details are saved; keep equal to PHONE in Site.tsx
 
 
 def contact_phone():
-    """Support phone as edited in the admin panel (falls back to the registered landline)."""
+    """Support phone as edited in the admin panel (falls back to SUPPORT_PHONE)."""
     c = SiteContent.objects.filter(key="contact").only("settings").first()
     v = ((c.settings or {}) if c else {}).get("phone") or ""
     return v if len(v) == 11 and v.isdigit() and v.startswith("0") else SUPPORT_PHONE

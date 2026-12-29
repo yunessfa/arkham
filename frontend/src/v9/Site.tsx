@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { api, rows } from "../api";
-import { useApp, useData } from "../appContext";
+import { api } from "../api";
+import { useApp } from "../appContext";
 import { COMMON_TEXTS, usePageTexts } from "./pageTexts";
 import { BeeMark } from "../story/Bee";
 import { Icon } from "../v8/icons";
@@ -9,7 +9,8 @@ import crest from "../assets/arkham-crest.webp";
 import spoon from "../mascot/cta-bee.webp";
 
 const EMAIL = "info@arkam.shop";
-const PHONE = "05134620297";
+/** Shown only when the saved contact details cannot be loaded; keep equal to SUPPORT_PHONE in web.py. */
+const PHONE = "09387892161";
 /** "05134620297" -> "۰۵۱-۳۴۶۲۰۲۹۷" for display; tel: links keep the +98 form. */
 const faDigits = (v: string) => v.replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[+d]);
 const phoneLabel = (v: string) => faDigits(v.startsWith("09") ? v.slice(0, 4) + " " + v.slice(4, 7) + " " + v.slice(7) : v.length === 11 ? v.slice(0, 3) + "-" + v.slice(3) : v);
@@ -18,8 +19,8 @@ const phoneHref = (v: string) => "tel:+98" + v.replace(/^0/, "");
 const year = () => { try { return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric" }).format(new Date()); } catch { return ""; } };
 
 function useContact() {
-  const { data } = useData("content/");
-  const c = rows(data).find((x: any) => x.key === "contact");
+  const { content } = useApp(); // loaded once in App, no second request
+  const c = content?.find((x: any) => x.key === "contact");
   const s = c?.settings || {};
   const instagram = typeof s.instagram === "string" && /^[a-z0-9._]{2,30}$/i.test(s.instagram) ? s.instagram : "arkam.honey";
   const phone = typeof s.phone === "string" && /^0[0-9]{10}$/.test(s.phone) ? s.phone : PHONE;

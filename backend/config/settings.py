@@ -148,13 +148,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 24,
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "store.throttling.BrowseThrottle",
+        "store.throttling.AnonChangeThrottle",
+        "store.throttling.UserChangeThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
+        "browse": "600/min",  # reading only; about 75 page views a minute per address
         "anon": "120/min",
         "user": "300/min",
-        "sensitive": "10/min",
+        "payment": "120/min",  # bank returns; each one may call the bank
+        "sensitive": "10/min",  # login, SMS codes, newsletter, support form
     },
     "EXCEPTION_HANDLER": "store.api.exception_handler",
     "COERCE_DECIMAL_TO_STRING": True,

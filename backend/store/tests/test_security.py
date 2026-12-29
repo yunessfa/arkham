@@ -167,6 +167,42 @@ class ClientAddressTests(TestCase):
         self.assertEqual(codes[-1], 429)
 
 
+class RequestLimitTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def codes(self, method, url, count, body=None):
+        c = APIClient()
+        return [getattr(c, method)(url, body or {}, format="json", **via_cf("9.9.9.9")).status_code for _ in range(count)]
+
+    def get_codes(self, url, count):
+        c = APIClient()
+        return [c.get(url, **via_cf("9.9.9.9")).status_code for _ in range(count)]
+
+    def test_reading_many_pages_does_not_empty_the_journal(self):
+        # 30 pages in one minute, eight reads each
+        self.assertEqual(set(self.get_codes("/api/v1/articles/", 240)), {200})
+
+    def test_reading_still_has_a_limit(self):
+        self.assertEqual(self.get_codes("/api/v1/provinces/", 601)[-2:], [200, 429])
+
+    @override_settings(SMS_PROVIDER="smsir", SMSIR_API_KEY=KEY, SMSIR_TEMPLATE_ID="1")
+    def test_sms_login_stays_limited_and_apart_from_reading(self):
+        self.get_codes("/api/v1/articles/", 150)
+        with patch("store.sms.urlopen", side_effect=sms_ok):
+            sent = self.codes("post", "/api/v1/accounts/phone/code/", 11, {"phone": "09121234567"})
+        self.assertEqual((sent[0], sent[-1]), (200, 429))
+        # codes and guesses share one limit
+        self.assertEqual(self.codes("post", "/api/v1/accounts/phone/verify/", 1, {"phone": "09121234567", "code": "00000"}), [429])
+        self.assertEqual(self.get_codes("/api/v1/articles/", 1), [200])
+
+    def test_changes_keep_the_strict_limit(self):
+        self.assertEqual(self.codes("post", "/api/v1/cart/", 121)[-1], 429)
+
+    def test_bank_returns_are_limited(self):
+        self.assertEqual(self.get_codes("/api/v1/payments/callback/?Authority=x&Status=OK", 121)[-2:], [302, 429])
+
+
 @override_settings(PAYMENT_PROVIDER="mock", DEBUG=True)
 class StockHoardingTests(TestCase):
     def setUp(self):

@@ -426,6 +426,8 @@ class Callback(APIView):
     """
 
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "payment"
 
     def get(self, r):
         a = r.query_params.get("Authority", "")
@@ -457,6 +459,8 @@ class SepCallback(APIView):
 
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "payment"
     parser_classes = [FormParser, MultiPartParser, JSONParser]
 
     def handle(self, data):
